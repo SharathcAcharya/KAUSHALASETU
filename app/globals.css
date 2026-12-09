@@ -1,0 +1,66 @@
+@import "tailwindcss";
+
+:root {
+  --background: #faf7f2;
+  --foreground: #1c2536;
+  --surface: #ffffff;
+  --surface-muted: #f2ece1;
+  --border: #e2d8c8;
+  --primary: #9e4f28;
+  --primary-hover: #833f1e;
+  --primary-foreground: #ffffff;
+  --accent: #b88428;
+  --accent-soft: #f5ebd6;
+  --navy: #1c2536;
+  --muted-foreground: #546070;
+  --success: #246a46;
+  --warning: #a15c07;
+  --danger: #b42318;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-navy: var(--navy);
+  --color-muted-foreground: var(--muted-foreground);
+  --font-sans: var(--font-kannada), var(--font-latin), system-ui, sans-serif;
+  --font-mono: var(--font-mono), monospace;
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-kannada), var(--font-latin), system-ui, sans-serif;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Subtle traditional Karnataka geometric border motif */
+.heritage-border-pattern {
+  background-image: radial-gradient(circle at 8px 8px, rgba(158, 79, 40, 0.08) 1.5px, transparent 1.5px);
+  background-size: 16px 16px;
+}
+
+.heritage-divider {
+  height: 3px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--primary) 0px,
+    var(--primary) 12px,
+    transparent 12px,
+    transparent 16px,
+    var(--accent) 16px,
+    var(--accent) 24px,
+    transparent 24px,
+    transparent 28px
+  );
+  opacity: 0.45;
+}

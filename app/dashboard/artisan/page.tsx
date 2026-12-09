@@ -1,0 +1,789 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { useLanguage } from "@/components/providers/language-provider";
+import { useAuth } from "@/components/providers/auth-provider";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Select } from "@/components/ui/select";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { CloudinaryImageUpload } from "@/components/upload/cloudinary-image-upload";
+import { KannadaVoiceInput } from "@/components/voice/kannada-voice-input";
+import { LanguageSelector } from "@/components/layout/language-selector";
+import { BrandLogo } from "@/components/brand/brand-logo";
+import { X } from "lucide-react";
+import { formatDate } from "@/lib/utils";
+
+const CRAFT_SLUGS = [
+  "goldsmith",
+  "carpentry",
+  "blacksmith",
+  "stone-sculpture",
+  "other-traditional",
+] as const;
+
+const SERVICE_TYPES = [
+  "new_creation",
+  "custom",
+  "repair",
+  "traditional",
+  "modern",
+  "other",
+] as const;
+
+interface EnquiryItem {
+  _id: string;
+  referenceCode: string;
+  customerName: string;
+  contactDetails: string;
+  requiredService: string;
+  description: string;
+  status: string;
+  internalNotes?: { note: string; createdAt: string }[];
+  createdAt: string;
+}
+
+interface OrderItem {
+  _id: string;
+  orderNumber: string;
+  customerName: string;
+  workDescription: string;
+  agreedPrice?: string;
+  makingCharges?: string;
+  materialDetails?: string;
+  deliveryNotes?: string;
+  status: string;
+  expectedCompletionDate?: string;
+}
+
+export default function ArtisanDashboardPage() {
+  const { t, locale } = useLanguage();
+  const { appUser, loading, getIdToken, refreshProfile } = useAuth();
+
+  const [artisanId, setArtisanId] = useState<string>("");
+  const [name, setName] = useState("");
+  const [nameKn, setNameKn] = useState("");
+  const [profilePhoto, setProfilePhoto] = useState("");
+  const [location, setLocation] = useState("");
+  const [district, setDistrict] = useState("Udupi");
+  const [stateName, setStateName] = useState("Karnataka");
+  const [yearsExperience, setYearsExperience] = useState(5);
+  const [craftCategories, setCraftCategories] = useState<string[]>(["goldsmith"]);
+  const [servicesOffered, setServicesOffered] = useState<string[]>([
+    "new_creation",
+    "custom",
+    "repair",
+  ]);
+  const [skillsText, setSkillsText] = useState("");
+  const [bio, setBio] = useState("");
+  const [availability, setAvailability] = useState<"available" | "busy" | "unavailable">("available");
+  const [visibility, setVisibility] = useState<"public" | "private">("public");
+  const [portfolioPhotos, setPortfolioPhotos] = useState<{ url: string; caption?: string }[]>([]);
+  const [newPortfolioCaption, setNewPortfolioCaption] = useState("");
+
+  const [enquiries, setEnquiries] = useState<EnquiryItem[]>([]);
+  const [orders, setOrders] = useState<OrderItem[]>([]);
+  const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
+  const [voiceNote, setVoiceNote] = useState("");
+  const [saveMsg, setSaveMsg] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  // New Order form state
+  const [orderCustomerName, setOrderCustomerName] = useState("");
+  const [orderWorkDesc, setOrderWorkDesc] = useState("");
+  const [orderPrice, setOrderPrice] = useState("");
+  const [orderMakingCharges, setOrderMakingCharges] = useState("");
+  const [orderMaterialDetails, setOrderMaterialDetails] = useState("");
+  const [orderDeliveryNotes, setOrderDeliveryNotes] = useState("");
+  const [orderCompletion, setOrderCompletion] = useState("");
+
+  const loadData = useCallback(async () => {
+    const token = await getIdToken();
+    if (!token) return;
+
+    const [aRes, eRes, oRes] = await Promise.all([
+      fetch("/api/artisans?mine=true", {
+        headers: { Authorization: `Bearer ${token}` },
+      }).then((r) => r.json()),
+      fetch("/api/enquiries", {
+        headers: { Authorization: `Bearer ${token}` },
+      }).then((r) => r.json()),
+      fetch("/api/orders", {
+        headers: { Authorization: `Bearer ${token}` },
+      }).then((r) => r.json()),
+    ]);
+
+    if (aRes?.ok && aRes.data?.artisans?.[0]) {
+      const a = aRes.data.artisans[0];
+      setArtisanId(a._id);
+      setName(a.name || "");
+      setNameKn(a.nameKn || "");
+      setProfilePhoto(a.profilePhoto || "");
+      setLocation(a.location || "");
+      setDistrict(a.district || "Udupi");
+      setStateName(a.state || "Karnataka");
+      setYearsExperience(a.yearsExperience ?? 0);
+      setCraftCategories(a.craftCategories || ["goldsmith"]);
+      setServicesOffered(a.servicesOffered || ["new_creation"]);
+      setSkillsText((a.skills || []).join(", "));
+      setBio(a.bio || "");
+      setAvailability(a.availability || "available");
+      setVisibility(a.visibility || "public");
+      setPortfolioPhotos(a.portfolioPhotos || []);
+    }
+
+    if (eRes?.ok) setEnquiries(eRes.data.enquiries || []);
+    if (oRes?.ok) setOrders(oRes.data.orders || []);
+  }, [getIdToken]);
+
+  useEffect(() => {
+    if (!appUser) return;
+    queueMicrotask(() => {
+      void loadData();
+    });
+  }, [appUser, loadData]);
+
+  const toggleItem = (list: string[], item: string, setter: (v: string[]) => void) => {
+    if (list.includes(item)) {
+      if (list.length > 1) setter(list.filter((i) => i !== item));
+    } else {
+      setter([...list, item]);
+    }
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaveMsg("");
+    const token = await getIdToken();
+    if (!token) return;
+
+    setSaving(true);
+    try {
+      const res = await fetch("/api/artisans", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          name,
+          nameKn: nameKn || undefined,
+          profilePhoto,
+          location,
+          district,
+          state: stateName,
+          preferredLanguage: locale,
+          yearsExperience: Number(yearsExperience),
+          craftCategories,
+          servicesOffered,
+          skills: skillsText
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean),
+          bio,
+          portfolioPhotos,
+          availability,
+          visibility,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        setSaveMsg(json?.error?.message || t.common.errorGeneric);
+      } else {
+        setSaveMsg(t.common.successSaved);
+        setArtisanId(json.data.artisan._id);
+        await refreshProfile();
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleUpdateEnquiryStatus = async (id: string, status: string) => {
+    const token = await getIdToken();
+    if (!token) return;
+    await fetch(`/api/enquiries/${id}`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ status }),
+    });
+    loadData();
+  };
+
+  const handleAddEnquiryNote = async (id: string) => {
+    const note = (noteDrafts[id] || "").trim();
+    if (!note) return;
+    const token = await getIdToken();
+    if (!token) return;
+    await fetch(`/api/enquiries/${id}`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ internalNote: note }),
+    });
+    setNoteDrafts((prev) => ({ ...prev, [id]: "" }));
+    loadData();
+  };
+
+  const handleCreateOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!artisanId) return;
+    const token = await getIdToken();
+    if (!token) return;
+    const res = await fetch("/api/orders", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        artisanId,
+        customerName: orderCustomerName,
+        workDescription: orderWorkDesc,
+        agreedPrice: orderPrice || undefined,
+        makingCharges: orderMakingCharges || undefined,
+        materialDetails: orderMaterialDetails || undefined,
+        deliveryNotes: orderDeliveryNotes || undefined,
+        expectedCompletionDate: orderCompletion || undefined,
+      }),
+    });
+    if (res.ok) {
+      setOrderCustomerName("");
+      setOrderWorkDesc("");
+      setOrderPrice("");
+      setOrderMakingCharges("");
+      setOrderMaterialDetails("");
+      setOrderDeliveryNotes("");
+      setOrderCompletion("");
+      loadData();
+    }
+  };
+
+  const handleUpdateOrderStatus = async (id: string, status: string) => {
+    const token = await getIdToken();
+    if (!token) return;
+    await fetch(`/api/orders/${id}`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ status }),
+    });
+    loadData();
+  };
+
+  if (loading) {
+    return <div className="p-12 text-center">{t.common.loading}</div>;
+  }
+
+  if (!appUser) {
+    return (
+      <div className="mx-auto max-w-xl px-4 py-12 text-center space-y-4">
+        <p>{t.common.authRequired}</p>
+        <Link href="/login">
+          <Button>{t.nav.login}</Button>
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 space-y-8">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3">
+          <BrandLogo variant="emblem" />
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-bold text-[#1c2536]">
+              {t.dashboard.artisanTitle}
+            </h1>
+            <p className="text-sm text-[#546070]">{appUser.displayName}</p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <LanguageSelector compact />
+          <Link href="/heritage">
+            <Button variant="outline">{t.dashboard.myHeritage}</Button>
+          </Link>
+        </div>
+      </div>
+
+      {/* Kannada Voice Quick-Note */}
+      <Card>
+        <CardHeader>
+          <CardTitle>{t.voice.title}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <KannadaVoiceInput
+            value={voiceNote}
+            onChange={setVoiceNote}
+            placeholder={t.voice.manualFallbackHint}
+          />
+          {voiceNote.trim() && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setOrderWorkDesc(voiceNote)}
+            >
+              {t.orders.createOrder} ←
+            </Button>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Profile Editor */}
+      <Card>
+        <CardHeader>
+          <CardTitle>{t.artisans.registerTitle}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleSaveProfile} className="space-y-5">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-sm font-medium">
+                  {t.artisans.nameLabel} *
+                </label>
+                <Input required value={name} onChange={(e) => setName(e.target.value)} />
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium">
+                  {t.artisans.nameLabel} (ಕನ್ನಡ)
+                </label>
+                <Input value={nameKn} onChange={(e) => setNameKn(e.target.value)} />
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium">
+                  {t.artisans.locationLabel} *
+                </label>
+                <Input
+                  required
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium">
+                  {t.artisans.districtLabel} *
+                </label>
+                <Input
+                  required
+                  value={district}
+                  onChange={(e) => setDistrict(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium">
+                  {t.artisans.experienceLabel} *
+                </label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={90}
+                  required
+                  value={yearsExperience}
+                  onChange={(e) => setYearsExperience(Number(e.target.value))}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium">
+                  {t.artisans.availability}
+                </label>
+                <Select
+                  value={availability}
+                  onChange={(e) =>
+                    setAvailability(
+                      e.target.value as "available" | "busy" | "unavailable"
+                    )
+                  }
+                >
+                  <option value="available">{t.artisans.available}</option>
+                  <option value="busy">{t.artisans.busy}</option>
+                  <option value="unavailable">{t.artisans.unavailable}</option>
+                </Select>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-sm font-medium">
+                {t.artisans.filterCategory}
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {CRAFT_SLUGS.map((slug) => {
+                  const active = craftCategories.includes(slug);
+                  const labelMap: Record<string, string> = {
+                    goldsmith: t.crafts.goldsmith,
+                    carpentry: t.crafts.carpentry,
+                    blacksmith: t.crafts.blacksmith,
+                    "stone-sculpture": t.crafts.stoneSculpture,
+                    "other-traditional": t.crafts.otherTraditional,
+                  };
+                  return (
+                    <button
+                      key={slug}
+                      type="button"
+                      onClick={() =>
+                        toggleItem(craftCategories, slug, setCraftCategories)
+                      }
+                      className={`min-h-10 rounded-lg border px-3 py-1.5 text-sm font-medium cursor-pointer ${
+                        active
+                          ? "border-[#9e4f28] bg-[#9e4f28] text-white"
+                          : "border-[#e2d8c8] bg-[#faf7f2] text-[#1c2536]"
+                      }`}
+                    >
+                      {labelMap[slug]}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-sm font-medium">
+                {t.artisans.servicesOffered}
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {SERVICE_TYPES.map((srv) => {
+                  const active = servicesOffered.includes(srv);
+                  return (
+                    <button
+                      key={srv}
+                      type="button"
+                      onClick={() =>
+                        toggleItem(servicesOffered, srv, setServicesOffered)
+                      }
+                      className={`min-h-10 rounded-lg border px-3 py-1.5 text-sm font-medium cursor-pointer ${
+                        active
+                          ? "border-[#1c2536] bg-[#1c2536] text-white"
+                          : "border-[#e2d8c8] bg-[#faf7f2] text-[#1c2536]"
+                      }`}
+                    >
+                      {t.services[srv]}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-sm font-medium">
+                {t.artisans.skillsLabel} *
+              </label>
+              <Input
+                required
+                value={skillsText}
+                onChange={(e) => setSkillsText(e.target.value)}
+              />
+              <p className="mt-1 text-xs text-[#546070]">{t.artisans.skillsHelp}</p>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-sm font-medium">
+                {t.artisans.bioLabel} *
+              </label>
+              <Textarea
+                required
+                value={bio}
+                onChange={(e) => setBio(e.target.value)}
+              />
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-sm font-medium">
+                  {t.artisans.visibilityLabel}
+                </label>
+                <Select
+                  value={visibility}
+                  onChange={(e) =>
+                    setVisibility(e.target.value as "public" | "private")
+                  }
+                >
+                  <option value="public">{t.artisans.publicVisibility}</option>
+                  <option value="private">{t.artisans.privateVisibility}</option>
+                </Select>
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium">
+                  {t.common.uploadImage}
+                </label>
+                <CloudinaryImageUpload
+                  folder="profiles"
+                  currentUrl={profilePhoto}
+                  onUploaded={setProfilePhoto}
+                  onClear={() => setProfilePhoto("")}
+                />
+              </div>
+            </div>
+
+            {/* Portfolio Photos */}
+            <div className="space-y-3 rounded-xl border border-[#e2d8c8] bg-[#faf7f2] p-4">
+              <label className="block text-sm font-semibold text-[#1c2536]">
+                {t.artisans.portfolio} ({portfolioPhotos.length}/20)
+              </label>
+              {portfolioPhotos.length > 0 && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {portfolioPhotos.map((p, idx) => (
+                    <div
+                      key={idx}
+                      className="relative overflow-hidden rounded-lg border border-[#e2d8c8] bg-white"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={p.url}
+                        alt={p.caption || t.artisans.portfolio}
+                        className="h-24 w-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPortfolioPhotos((prev) =>
+                            prev.filter((_, i) => i !== idx)
+                          )
+                        }
+                        className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-[#b42318] text-white cursor-pointer"
+                        aria-label={t.common.removeImage}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                      {p.caption && (
+                        <p className="truncate px-2 py-1 text-xs text-[#546070]">
+                          {p.caption}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+                <Input
+                  value={newPortfolioCaption}
+                  onChange={(e) => setNewPortfolioCaption(e.target.value)}
+                  placeholder={t.artisans.photoCaptionPlaceholder}
+                  className="sm:max-w-xs"
+                />
+                <CloudinaryImageUpload
+                  folder="portfolios"
+                  onUploaded={(url) => {
+                    setPortfolioPhotos((prev) => [
+                      ...prev,
+                      { url, caption: newPortfolioCaption.trim() || undefined },
+                    ]);
+                    setNewPortfolioCaption("");
+                  }}
+                />
+              </div>
+            </div>
+
+            {saveMsg && (
+              <p className="text-sm font-medium text-[#9e4f28]">{saveMsg}</p>
+            )}
+
+            <Button type="submit" size="lg" disabled={saving}>
+              {saving ? t.common.saving : t.common.save}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      {/* Enquiries & Orders */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>{t.dashboard.newEnquiries}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {enquiries.length === 0 ? (
+              <p className="text-sm text-[#546070]">{t.enquiries.noEnquiries}</p>
+            ) : (
+              enquiries.map((enq) => (
+                <div
+                  key={enq._id}
+                  className="rounded-lg border border-[#e2d8c8] bg-[#faf7f2] p-4 space-y-2"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-xs font-bold text-[#9e4f28]">
+                      {enq.referenceCode}
+                    </span>
+                    <span className="text-xs text-[#546070]">
+                      {formatDate(enq.createdAt, locale)}
+                    </span>
+                  </div>
+                  <p className="font-semibold">
+                    {enq.customerName} — {enq.requiredService}
+                  </p>
+                  <p className="text-sm text-[#546070]">{enq.description}</p>
+                  <p className="text-xs font-medium text-[#1c2536]">
+                    {enq.contactDetails}
+                  </p>
+                  <Select
+                    value={enq.status}
+                    onChange={(e) =>
+                      handleUpdateEnquiryStatus(enq._id, e.target.value)
+                    }
+                  >
+                    {Object.keys(t.enquiries.statuses).map((st) => (
+                      <option key={st} value={st}>
+                        {
+                          t.enquiries.statuses[
+                            st as keyof typeof t.enquiries.statuses
+                          ]
+                        }
+                      </option>
+                    ))}
+                  </Select>
+
+                  {/* Internal Notes */}
+                  {enq.internalNotes && enq.internalNotes.length > 0 && (
+                    <div className="space-y-1 border-t border-[#e2d8c8] pt-2">
+                      <p className="text-xs font-semibold text-[#546070]">
+                        {t.enquiries.internalNotes}
+                      </p>
+                      {enq.internalNotes.map((n, i) => (
+                        <p key={i} className="text-xs text-[#1c2536] bg-white rounded px-2 py-1 border border-[#e2d8c8]">
+                          {n.note}
+                        </p>
+                      ))}
+                    </div>
+                  )}
+                  <div className="flex gap-2 pt-1">
+                    <Input
+                      value={noteDrafts[enq._id] || ""}
+                      onChange={(e) =>
+                        setNoteDrafts((prev) => ({
+                          ...prev,
+                          [enq._id]: e.target.value,
+                        }))
+                      }
+                      placeholder={t.enquiries.addNote}
+                      className="min-h-9 text-sm"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => handleAddEnquiryNote(enq._id)}
+                    >
+                      {t.enquiries.addNote}
+                    </Button>
+                  </div>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>{t.orders.title}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-xs text-[#546070]">{t.orders.noPaymentNotice}</p>
+
+            {artisanId && (
+              <form
+                onSubmit={handleCreateOrder}
+                className="space-y-2.5 rounded-lg border border-[#e2d8c8] bg-[#faf7f2] p-3.5"
+              >
+                <p className="text-sm font-bold">{t.orders.createOrder}</p>
+                <Input
+                  required
+                  placeholder={t.enquiries.customerName}
+                  value={orderCustomerName}
+                  onChange={(e) => setOrderCustomerName(e.target.value)}
+                />
+                <Textarea
+                  required
+                  placeholder={t.orders.workDescription}
+                  value={orderWorkDesc}
+                  onChange={(e) => setOrderWorkDesc(e.target.value)}
+                  rows={2}
+                />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <Input
+                    placeholder={t.orders.agreedPrice}
+                    value={orderPrice}
+                    onChange={(e) => setOrderPrice(e.target.value)}
+                  />
+                  <Input
+                    placeholder={t.orders.makingCharges}
+                    value={orderMakingCharges}
+                    onChange={(e) => setOrderMakingCharges(e.target.value)}
+                  />
+                  <Input
+                    placeholder={t.orders.materialDetails}
+                    value={orderMaterialDetails}
+                    onChange={(e) => setOrderMaterialDetails(e.target.value)}
+                  />
+                  <Input
+                    placeholder={t.orders.expectedCompletion}
+                    value={orderCompletion}
+                    onChange={(e) => setOrderCompletion(e.target.value)}
+                  />
+                </div>
+                <Input
+                  placeholder={t.orders.deliveryNotes}
+                  value={orderDeliveryNotes}
+                  onChange={(e) => setOrderDeliveryNotes(e.target.value)}
+                />
+                <Button type="submit" size="sm">
+                  {t.orders.createOrder}
+                </Button>
+              </form>
+            )}
+
+            {orders.length === 0 ? (
+              <p className="text-sm text-[#546070]">{t.orders.noOrders}</p>
+            ) : (
+              <div className="space-y-3">
+                {orders.map((ord) => (
+                  <div
+                    key={ord._id}
+                    className="rounded-lg border border-[#e2d8c8] p-3.5 space-y-2"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono text-xs font-bold text-[#9e4f28]">
+                        {ord.orderNumber}
+                      </span>
+                      <Badge variant="default">
+                        {t.orders.statuses[
+                          ord.status as keyof typeof t.orders.statuses
+                        ] || ord.status}
+                      </Badge>
+                    </div>
+                    <p className="font-semibold text-sm">{ord.customerName}</p>
+                    <p className="text-sm text-[#546070]">{ord.workDescription}</p>
+                    <Select
+                      value={ord.status}
+                      onChange={(e) =>
+                        handleUpdateOrderStatus(ord._id, e.target.value)
+                      }
+                    >
+                      {Object.keys(t.orders.statuses).map((st) => (
+                        <option key={st} value={st}>
+                          {
+                            t.orders.statuses[
+                              st as keyof typeof t.orders.statuses
+                            ]
+                          }
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
