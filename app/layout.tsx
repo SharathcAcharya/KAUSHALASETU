@@ -13,6 +13,8 @@ import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { OnlineStatus } from "@/components/pwa/online-status";
 import { InstallPrompt } from "@/components/pwa/install-prompt";
+import { Analytics } from "@vercel/analytics/next";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 
 const notoKannada = Noto_Sans_Kannada({
   variable: "--font-kannada",
@@ -84,6 +86,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <Footer />
           </AuthProvider>
         </LanguageProvider>
+        <Analytics />
+        <SpeedInsights />
       </body>
     </html>
   );
