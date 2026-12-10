@@ -20,6 +20,7 @@ export interface TranslationDictionary {
     newEnquiry: string;
     dashboard: string;
     login: string;
+    register: string;
     logout: string;
     menu: string;
     close: string;
@@ -97,6 +98,92 @@ export interface TranslationDictionary {
     artisanBannerTitle: string;
     artisanBannerDesc: string;
     artisanBannerCta: string;
+    craftedByHandsTitle: string;
+    craftedByHandsSubtitle: string;
+    discoverProfile: string;
+    exploreVaultCta: string;
+  };
+  journey: {
+    kicker: string;
+    title: string;
+    subtitle: string;
+    placeholderNotice: string;
+    dragToRotate: string;
+    prevStage: string;
+    nextStage: string;
+    ctaArtisans: string;
+    ctaHeritage: string;
+    stages: {
+      code: string;
+      label: string;
+      headline: string;
+      body: string;
+      detail: string;
+    }[];
+  };
+  woodcraft: {
+    kicker: string;
+    title: string;
+    subtitle: string;
+    dragToRotate: string;
+    compareDrawing: string;
+    compareStructure: string;
+    interactive3dNote: string;
+    prevStage: string;
+    nextStage: string;
+    ctaArtisans: string;
+    ctaEnquire: string;
+    stages: {
+      code: string;
+      label: string;
+      headline: string;
+      body: string;
+      detail: string;
+    }[];
+  };
+  woodServices: {
+    kicker: string;
+    title: string;
+    subtitle: string;
+    viewDetails: string;
+    hideDetails: string;
+    enquireNow: string;
+    availableArtisans: string;
+    items: {
+      slug: string;
+      title: string;
+      summary: string;
+      details: string;
+    }[];
+  };
+  craftDiscovery: {
+    kicker: string;
+    title: string;
+    subtitle: string;
+    exploreCta: string;
+    disciplines: {
+      id: string;
+      categorySlug: string;
+      query?: string;
+      title: string;
+      subtitle: string;
+      description: string;
+    }[];
+  };
+  pwa: {
+    installTitle: string;
+    installDesc: string;
+    installButton: string;
+    iosHint: string;
+    dismiss: string;
+    offlineBanner: string;
+    onlineRestored: string;
+    updateAvailable: string;
+    refreshNow: string;
+    offlineTitle: string;
+    offlineBody: string;
+    offlineRequiresInternet: string;
+    offlineRetry: string;
   };
   crafts: {
     goldsmith: string;
@@ -247,6 +334,24 @@ export interface TranslationDictionary {
     chooseRoleNote: string;
     goToDashboard: string;
     firebaseNotConfigured: string;
+    registerChoiceTitle: string;
+    registerChoiceSubtitle: string;
+    registerCustomerTitle: string;
+    registerCustomerDesc: string;
+    registerCustomerCta: string;
+    registerArtisanTitle: string;
+    registerArtisanDesc: string;
+    registerArtisanCta: string;
+    alreadyHaveAccount: string;
+    step1GoogleAuth: string;
+    step2CompleteDetails: string;
+    phoneLabel: string;
+    whatsappLabel: string;
+    pendingApprovalTitle: string;
+    pendingApprovalDesc: string;
+    rejectedApprovalTitle: string;
+    rejectedApprovalDesc: string;
+    completeOnboardingCta: string;
   };
   dashboard: {
     customerTitle: string;

@@ -2,19 +2,31 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "ಕೌಶಲಸೇತು | KaushalaSetu",
-    short_name: "ಕೌಶಲಸೇತು",
+    name: "KaushalaSetu – Digital Heritage and Business Empowerment",
+    short_name: "KaushalaSetu",
     description:
-      "Digital Heritage and Business Empowerment Platform for Traditional Artisans",
+      "ಕೌಶಲಸೇತು — ಪಾರಂಪರಿಕ ಕುಶಲಕರ್ಮಿಗಳ ಡಿಜಿಟಲ್ ಪರಂಪರೆ ಮತ್ತು ವ್ಯಾಪಾರ ಸಬಲೀಕರಣ ವೇದಿಕೆ",
     start_url: "/",
     display: "standalone",
-    background_color: "#faf7f2",
-    theme_color: "#1c2536",
+    orientation: "portrait-primary",
+    theme_color: "#A98445",
+    background_color: "#F5F1E8",
     icons: [
       {
-        src: "/brand/kaushalasetu-emblem.png",
+        src: "/icons/icon-192x192.png",
+        sizes: "192x192",
+        type: "image/png",
+      },
+      {
+        src: "/icons/icon-512x512.png",
         sizes: "512x512",
         type: "image/png",
+      },
+      {
+        src: "/icons/icon-maskable-512x512.png",
+        sizes: "512x512",
+        type: "image/png",
+        purpose: "maskable",
       },
     ],
   };

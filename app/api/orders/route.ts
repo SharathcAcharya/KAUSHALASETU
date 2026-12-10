@@ -86,6 +86,14 @@ export async function POST(req: NextRequest) {
       return apiError("FORBIDDEN", "Not authorised to create orders for this artisan.", 403);
     }
 
+    if (auth.user.role === "artisan" && artisan.approvalStatus !== "approved") {
+      return apiError(
+        "ARTISAN_NOT_APPROVED",
+        "Your artisan profile must be approved by an administrator before creating confirmed orders.",
+        403
+      );
+    }
+
     const now = new Date();
     const orderNumber = `KS-ORD-${now.getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
 

@@ -10,6 +10,10 @@ import React, {
 import {
   onAuthStateChanged,
   signInWithPopup,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
+  updateProfile,
   signOut as firebaseSignOut,
   type User as FirebaseUser,
 } from "firebase/auth";
@@ -26,16 +30,32 @@ export interface AppUser {
   displayName: string;
   photoURL: string;
   role: UserRole;
+  accountType?: "customer" | "retailer";
   preferredLanguage: Locale;
+  phone?: string;
+  location?: string;
+  registrationCompleted?: boolean;
+  artisanOnboardingCompleted?: boolean;
+  artisanApprovalStatus?: "pending" | "approved" | "rejected" | null;
   savedArtisanIds: string[];
 }
+
+export type AuthStatus = "loading" | "authenticated" | "unauthenticated";
 
 interface AuthContextValue {
   firebaseUser: FirebaseUser | null;
   appUser: AppUser | null;
+  status: AuthStatus;
   loading: boolean;
   firebaseConfigured: boolean;
   signInWithGoogle: () => Promise<void>;
+  signInWithEmail: (email: string, password: string) => Promise<void>;
+  signUpWithEmail: (
+    email: string,
+    password: string,
+    displayName: string
+  ) => Promise<void>;
+  resetPassword: (email: string) => Promise<void>;
   signOut: () => Promise<void>;
   getIdToken: () => Promise<string | null>;
   refreshProfile: () => Promise<void>;
@@ -44,9 +64,13 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue>({
   firebaseUser: null,
   appUser: null,
+  status: "loading",
   loading: true,
   firebaseConfigured: false,
   signInWithGoogle: async () => {},
+  signInWithEmail: async () => {},
+  signUpWithEmail: async () => {},
+  resetPassword: async () => {},
   signOut: async () => {},
   getIdToken: async () => null,
   refreshProfile: async () => {},
@@ -108,6 +132,49 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await syncWithBackend(result.user);
   }, [syncWithBackend]);
 
+  const signInWithEmail = useCallback(
+    async (email: string, password: string) => {
+      const client = getFirebaseClientAuth();
+      if (!client) {
+        throw new Error("Firebase client is not configured.");
+      }
+      const result = await signInWithEmailAndPassword(
+        client.auth,
+        email.trim(),
+        password
+      );
+      await syncWithBackend(result.user);
+    },
+    [syncWithBackend]
+  );
+
+  const signUpWithEmail = useCallback(
+    async (email: string, password: string, displayName: string) => {
+      const client = getFirebaseClientAuth();
+      if (!client) {
+        throw new Error("Firebase client is not configured.");
+      }
+      const result = await createUserWithEmailAndPassword(
+        client.auth,
+        email.trim(),
+        password
+      );
+      if (displayName.trim()) {
+        await updateProfile(result.user, { displayName: displayName.trim() });
+      }
+      await syncWithBackend(result.user);
+    },
+    [syncWithBackend]
+  );
+
+  const resetPassword = useCallback(async (email: string) => {
+    const client = getFirebaseClientAuth();
+    if (!client) {
+      throw new Error("Firebase client is not configured.");
+    }
+    await sendPasswordResetEmail(client.auth, email.trim());
+  }, []);
+
   const signOut = useCallback(async () => {
     const client = getFirebaseClientAuth();
     if (client) {
@@ -128,14 +195,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [firebaseUser, syncWithBackend]);
 
+  const status: AuthStatus = loading
+    ? "loading"
+    : appUser || firebaseUser
+    ? "authenticated"
+    : "unauthenticated";
+
   return (
     <AuthContext.Provider
       value={{
         firebaseUser,
         appUser,
+        status,
         loading,
         firebaseConfigured,
         signInWithGoogle,
+        signInWithEmail,
+        signUpWithEmail,
+        resetPassword,
         signOut,
         getIdToken,
         refreshProfile,

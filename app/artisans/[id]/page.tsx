@@ -16,6 +16,7 @@ import { useAuth } from "@/components/providers/auth-provider";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ImageLightbox } from "@/components/ui/image-lightbox";
 
 interface ArtisanDetail {
   _id: string;
@@ -43,14 +44,26 @@ interface PublicHeritageItem {
   titleKn?: string;
 }
 
+interface ProductItem {
+  _id: string;
+  name: string;
+  nameKn?: string;
+  description: string;
+  images: string[];
+  materialDetails?: string;
+  priceNote?: string;
+}
+
 function ArtisanProfileContent() {
   const params = useParams<{ id: string }>();
   const { t, locale } = useLanguage();
   const { appUser, getIdToken, refreshProfile } = useAuth();
   const [artisan, setArtisan] = useState<ArtisanDetail | null>(null);
   const [heritage, setHeritage] = useState<PublicHeritageItem[]>([]);
+  const [products, setProducts] = useState<ProductItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [savingBookmark, setSavingBookmark] = useState(false);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
   useEffect(() => {
     fetch(`/api/artisans/${params.id}`)
@@ -59,6 +72,7 @@ function ArtisanProfileContent() {
         if (json.ok && json.data?.artisan) {
           setArtisan(json.data.artisan);
           setHeritage(json.data.heritage || []);
+          setProducts(json.data.products || []);
         }
       })
       .finally(() => setLoading(false));
@@ -210,21 +224,74 @@ function ArtisanProfileContent() {
               </h3>
               <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
                 {artisan.portfolioPhotos.map((photo, i) => (
-                  <div
+                  <button
                     key={i}
-                    className="overflow-hidden rounded-xl border border-[#e2d8c8] bg-[#faf7f2]"
+                    type="button"
+                    onClick={() => setLightboxIndex(i)}
+                    className="group overflow-hidden rounded-lg border border-[#dcd4c4] bg-[#f5f1e8] text-left cursor-pointer"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={photo.url}
                       alt={photo.caption || displayName}
-                      className="h-48 w-full object-cover"
+                      className="h-48 w-full object-cover transition-transform duration-300 group-hover:scale-105"
                     />
                     {photo.caption && (
-                      <p className="p-2.5 text-xs text-[#546070]">{photo.caption}</p>
+                      <p className="p-2.5 text-xs text-[#77746d]">{photo.caption}</p>
                     )}
-                  </div>
+                  </button>
                 ))}
+              </div>
+              <ImageLightbox
+                images={artisan.portfolioPhotos}
+                initialIndex={lightboxIndex ?? 0}
+                open={lightboxIndex !== null}
+                onClose={() => setLightboxIndex(null)}
+              />
+            </div>
+          )}
+
+          {products.length > 0 && (
+            <div className="space-y-3 border-t border-[#e2d8c8] pt-5">
+              <h3 className="text-base font-bold text-[#1c2536]">
+                {locale === "en" ? "Craft Catalogue" : "ಉತ್ಪನ್ನಗಳು ಮತ್ತು ವಿನ್ಯಾಸಗಳು"}
+              </h3>
+              <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
+                {products.map((prod) => {
+                  const pName =
+                    locale !== "en" && prod.nameKn ? prod.nameKn : prod.name;
+                  return (
+                    <div
+                      key={prod._id}
+                      className="flex flex-col justify-between rounded-md border border-[#dcd4c4] bg-[#f5f1e8] p-3.5 space-y-2.5"
+                    >
+                      <div className="space-y-2">
+                        {prod.images[0] && (
+                          /* eslint-disable-next-line @next/next/no-img-element */
+                          <img
+                            src={prod.images[0]}
+                            alt={pName}
+                            className="h-40 w-full rounded-sm object-cover border border-[#dcd4c4]"
+                          />
+                        )}
+                        <p className="font-semibold text-[#1f211f]">{pName}</p>
+                        <p className="text-xs text-[#77746d]">{prod.description}</p>
+                        {prod.materialDetails && (
+                          <p className="text-xs text-[#1f211f]">
+                            {prod.materialDetails}
+                          </p>
+                        )}
+                      </div>
+                      <Link
+                        href={`/enquiries/new?artisanId=${artisan._id}&service=${encodeURIComponent(pName)}`}
+                      >
+                        <Button size="sm" variant="outline" className="w-full">
+                          {t.artisans.sendEnquiry}
+                        </Button>
+                      </Link>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}

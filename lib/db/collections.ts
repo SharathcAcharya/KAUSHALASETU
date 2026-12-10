@@ -36,10 +36,13 @@ export interface UserDoc {
   displayName: string;
   photoURL?: string;
   role: UserRole;
+  accountType?: "customer" | "retailer";
   preferredLanguage: Locale;
   phone?: string;
+  location?: string;
   district?: string;
   state?: string;
+  registrationCompleted?: boolean;
   savedArtisanIds: ObjectId[];
   isActive: boolean;
   createdAt: Date;
@@ -187,6 +190,22 @@ export interface ReviewDoc {
   updatedAt: Date;
 }
 
+export interface ProductDoc {
+  _id?: ObjectId;
+  artisanId: ObjectId;
+  name: string;
+  nameKn?: string;
+  craftCategory: string;
+  description: string;
+  images: string[];
+  materialDetails?: string;
+  priceNote?: string;
+  isCustomisable: boolean;
+  isActive: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export interface NotificationDoc {
   _id?: ObjectId;
   userId: ObjectId;
@@ -211,6 +230,7 @@ export async function getCollections() {
     enquiries: db.collection<EnquiryDoc>("enquiries"),
     orders: db.collection<OrderDoc>("orders"),
     reviews: db.collection<ReviewDoc>("reviews"),
+    products: db.collection<ProductDoc>("products"),
     notifications: db.collection<NotificationDoc>("notifications"),
   };
 }
@@ -237,6 +257,7 @@ export async function ensureIndexes(): Promise<void> {
     cols.orders.createIndex({ orderNumber: 1 }, { unique: true }),
     cols.orders.createIndex({ artisanId: 1, status: 1 }),
     cols.services.createIndex({ artisanId: 1, categorySlug: 1, isActive: 1 }),
+    cols.products.createIndex({ artisanId: 1, isActive: 1, createdAt: -1 }),
     cols.reviews.createIndex({ artisanId: 1, createdAt: -1 }),
     cols.notifications.createIndex({ userId: 1, isRead: 1, createdAt: -1 }),
   ]);

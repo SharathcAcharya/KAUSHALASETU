@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { useLanguage } from "@/components/providers/language-provider";
 import { useAuth } from "@/components/providers/auth-provider";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { LanguageSelector } from "@/components/layout/language-selector";
@@ -40,10 +42,17 @@ interface SavedArtisanInfo {
 
 export default function CustomerDashboardPage() {
   const { t, locale } = useLanguage();
-  const { appUser, loading, getIdToken } = useAuth();
+  const { appUser, loading, getIdToken, refreshProfile } = useAuth();
   const [enquiries, setEnquiries] = useState<EnquiryRow[]>([]);
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [savedArtisans, setSavedArtisans] = useState<SavedArtisanInfo[]>([]);
+  const [editName, setEditName] = useState(appUser?.displayName || "");
+  const [editPhone, setEditPhone] = useState(appUser?.phone || "");
+  const [editLocation, setEditLocation] = useState(appUser?.location || "");
+  const [editAccountType, setEditAccountType] = useState<"customer" | "retailer">(
+    appUser?.accountType || "customer"
+  );
+  const [profileMsg, setProfileMsg] = useState("");
 
   useEffect(() => {
     if (!appUser) return;
@@ -211,6 +220,76 @@ export default function CustomerDashboardPage() {
         </div>
 
         <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>{t.dashboard.myProfile}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setProfileMsg("");
+                  const token = await getIdToken();
+                  if (!token) return;
+                  const res = await fetch("/api/auth/register/customer", {
+                    method: "POST",
+                    headers: {
+                      "Content-Type": "application/json",
+                      Authorization: `Bearer ${token}`,
+                    },
+                    body: JSON.stringify({
+                      displayName: editName || appUser.displayName,
+                      phone: editPhone || appUser.phone || "0000000000",
+                      location: editLocation || appUser.location || "Karnataka",
+                      accountType: editAccountType,
+                      preferredLanguage: locale,
+                    }),
+                  });
+                  if (res.ok) {
+                    setProfileMsg(t.common.successSaved);
+                    await refreshProfile();
+                  } else {
+                    setProfileMsg(t.common.errorGeneric);
+                  }
+                }}
+                className="space-y-3"
+              >
+                <Input
+                  placeholder={t.enquiries.customerName}
+                  value={editName || appUser.displayName}
+                  onChange={(e) => setEditName(e.target.value)}
+                />
+                <Input
+                  placeholder={t.auth.phoneLabel}
+                  value={editPhone || appUser.phone || ""}
+                  onChange={(e) => setEditPhone(e.target.value)}
+                />
+                <Input
+                  placeholder={t.artisans.locationLabel}
+                  value={editLocation || appUser.location || ""}
+                  onChange={(e) => setEditLocation(e.target.value)}
+                />
+                <Select
+                  value={editAccountType}
+                  onChange={(e) =>
+                    setEditAccountType(e.target.value as "customer" | "retailer")
+                  }
+                >
+                  <option value="customer">{t.roles.customer}</option>
+                  <option value="retailer">
+                    {locale === "en" ? "Retailer" : "ಚಿಲ್ಲರೆ ವ್ಯಾಪಾರಿ"}
+                  </option>
+                </Select>
+                {profileMsg && (
+                  <p className="text-xs font-medium text-[#a65e45]">{profileMsg}</p>
+                )}
+                <Button type="submit" size="sm" className="w-full">
+                  {t.common.save}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+
           <Card>
             <CardHeader>
               <CardTitle>{t.dashboard.savedArtisans}</CardTitle>

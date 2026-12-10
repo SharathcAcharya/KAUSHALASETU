@@ -132,22 +132,31 @@ export async function POST(req: NextRequest) {
     const suffix = Math.floor(1000 + Math.random() * 9000);
     const designCode = `KS-HER-${suffix}`;
 
-    // Never allow public visibility if sensitive info is flagged
-    const safeVisibility = data.containsSensitiveInfo ? "private" : data.visibility;
+    let artisanObjectId: ObjectId | undefined;
+    let isUnapprovedArtisan = false;
+    if (data.artisanId && ObjectId.isValid(data.artisanId)) {
+      artisanObjectId = new ObjectId(data.artisanId);
+    } else {
+      const ownArtisan = await cols.artisans.findOne({ userId: auth.user._id });
+      if (ownArtisan?._id) {
+        artisanObjectId = ownArtisan._id;
+        if (auth.user.role === "artisan" && ownArtisan.approvalStatus !== "approved") {
+          isUnapprovedArtisan = true;
+        }
+      } else if (auth.user.role === "artisan") {
+        isUnapprovedArtisan = true;
+      }
+    }
+
+    // Never allow public visibility if sensitive info is flagged OR artisan is pending approval
+    const safeVisibility =
+      data.containsSensitiveInfo || isUnapprovedArtisan ? "private" : data.visibility;
     const approvalStatus =
       safeVisibility === "public" && auth.user.role === "admin"
         ? "approved"
         : safeVisibility === "public"
         ? "pending_review"
         : "draft";
-
-    let artisanObjectId: ObjectId | undefined;
-    if (data.artisanId && ObjectId.isValid(data.artisanId)) {
-      artisanObjectId = new ObjectId(data.artisanId);
-    } else {
-      const ownArtisan = await cols.artisans.findOne({ userId: auth.user._id });
-      if (ownArtisan?._id) artisanObjectId = ownArtisan._id;
-    }
 
     const doc: HeritageDesignDoc = {
       designCode,

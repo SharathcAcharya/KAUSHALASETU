@@ -9,6 +9,7 @@ import { useAuth } from "@/components/providers/auth-provider";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ImageLightbox } from "@/components/ui/image-lightbox";
 
 interface HeritageDetail {
   _id: string;
@@ -38,6 +39,7 @@ function HeritageDetailContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [actionMsg, setActionMsg] = useState("");
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
   const loadRecord = async () => {
     setLoading(true);
@@ -169,21 +171,31 @@ function HeritageDetailContent() {
           )}
 
           {design.photos && design.photos.length > 0 && (
-            <div className="grid gap-4 sm:grid-cols-2">
-              {design.photos.map((p, idx) => (
-                <div
-                  key={idx}
-                  className="overflow-hidden rounded-xl border border-[#e2d8c8]"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={p.url}
-                    alt={p.caption || titleText}
-                    className="w-full max-h-80 object-contain bg-[#faf7f2]"
-                  />
-                </div>
-              ))}
-            </div>
+            <>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {design.photos.map((p, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setLightboxIndex(idx)}
+                    className="group overflow-hidden rounded-lg border border-[#dcd4c4] bg-[#f5f1e8] cursor-pointer"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={p.url}
+                      alt={p.caption || titleText}
+                      className="w-full max-h-80 object-contain transition-transform duration-300 group-hover:scale-105"
+                    />
+                  </button>
+                ))}
+              </div>
+              <ImageLightbox
+                images={design.photos}
+                initialIndex={lightboxIndex ?? 0}
+                open={lightboxIndex !== null}
+                onClose={() => setLightboxIndex(null)}
+              />
+            </>
           )}
 
           <p className="text-base text-[#1c2536] leading-relaxed">

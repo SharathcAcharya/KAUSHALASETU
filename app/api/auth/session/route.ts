@@ -9,14 +9,35 @@ import { ensureIndexes, getCollections, type UserDoc } from "@/lib/db/collection
 import { isDatabaseConfigured } from "@/lib/db/mongodb";
 import { isValidLocale } from "@/lib/i18n";
 
-function sanitizeUser(user: UserDoc) {
+async function buildSessionUser(user: UserDoc) {
+  let artisanOnboardingCompleted = false;
+  let artisanApprovalStatus: string | null = null;
+
+  if (user._id) {
+    const cols = await getCollections();
+    const artisan = await cols.artisans.findOne(
+      { userId: user._id },
+      { projection: { approvalStatus: 1 } }
+    );
+    if (artisan) {
+      artisanOnboardingCompleted = true;
+      artisanApprovalStatus = artisan.approvalStatus;
+    }
+  }
+
   return {
     id: user._id?.toString() ?? "",
     email: user.email,
     displayName: user.displayName,
     photoURL: user.photoURL ?? "",
     role: user.role,
+    accountType: user.accountType ?? "customer",
     preferredLanguage: user.preferredLanguage,
+    phone: user.phone ?? "",
+    location: user.location ?? "",
+    registrationCompleted: Boolean(user.registrationCompleted),
+    artisanOnboardingCompleted,
+    artisanApprovalStatus,
     savedArtisanIds: (user.savedArtisanIds ?? []).map((id) => id.toString()),
   };
 }
@@ -24,7 +45,7 @@ function sanitizeUser(user: UserDoc) {
 export async function GET(req: NextRequest) {
   try {
     const auth = await verifyRequestAuth(req);
-    return apiOk({ user: sanitizeUser(auth.user) });
+    return apiOk({ user: await buildSessionUser(auth.user) });
   } catch (err) {
     if (err instanceof AuthError) {
       return apiError(err.code, err.message, err.status);
@@ -68,9 +89,10 @@ export async function POST(req: NextRequest) {
     const existing = await cols.users.findOne({ firebaseUid: decoded.uid });
 
     if (existing) {
+      // Never overwrite an existing user's role during login
       const updateFields: Partial<UserDoc> = {
         email: decoded.email ?? existing.email,
-        displayName: decoded.name ?? existing.displayName,
+        displayName: existing.displayName || decoded.name || "KaushalaSetu User",
         photoURL: decoded.picture ?? existing.photoURL,
         updatedAt: now,
       };
@@ -80,7 +102,7 @@ export async function POST(req: NextRequest) {
 
       await cols.users.updateOne({ _id: existing._id }, { $set: updateFields });
       const updated = await cols.users.findOne({ _id: existing._id });
-      return apiOk({ user: sanitizeUser(updated!) });
+      return apiOk({ user: await buildSessionUser(updated!) });
     }
 
     // New user always starts with safe default role: "customer"
@@ -93,6 +115,7 @@ export async function POST(req: NextRequest) {
       preferredLanguage: isValidLocale(body.preferredLanguage)
         ? body.preferredLanguage
         : "kn",
+      registrationCompleted: false,
       savedArtisanIds: [],
       isActive: true,
       createdAt: now,
@@ -101,7 +124,7 @@ export async function POST(req: NextRequest) {
 
     const insertResult = await cols.users.insertOne(newUser);
     newUser._id = insertResult.insertedId;
-    return apiOk({ user: sanitizeUser(newUser) }, 201);
+    return apiOk({ user: await buildSessionUser(newUser) }, 201);
   } catch {
     return apiError("DATABASE_ERROR", "Could not sync user session.", 500);
   }

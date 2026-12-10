@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import {
   Noto_Sans_Kannada,
   Plus_Jakarta_Sans,
+  Cormorant_Garamond,
   JetBrains_Mono,
 } from "next/font/google";
 import "./globals.css";
@@ -10,6 +11,8 @@ import { LanguageProvider } from "@/components/providers/language-provider";
 import { AuthProvider } from "@/components/providers/auth-provider";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
+import { OnlineStatus } from "@/components/pwa/online-status";
+import { InstallPrompt } from "@/components/pwa/install-prompt";
 
 const notoKannada = Noto_Sans_Kannada({
   variable: "--font-kannada",
@@ -21,6 +24,12 @@ const plusJakarta = Plus_Jakarta_Sans({
   variable: "--font-latin",
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
+});
+
+const cormorantGaramond = Cormorant_Garamond({
+  variable: "--font-editorial",
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
 });
 
 const jetbrainsMono = JetBrains_Mono({
@@ -61,15 +70,17 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="kn"
-      className={`${notoKannada.variable} ${plusJakarta.variable} ${jetbrainsMono.variable} h-full antialiased`}
+      className={`${notoKannada.variable} ${plusJakarta.variable} ${cormorantGaramond.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[#faf7f2] text-[#1c2536]">
+      <body className="min-h-full flex flex-col bg-[#f5f1e8] text-[#1f211f]">
         <LanguageProvider initialLocale="kn">
           <AuthProvider>
-            <Suspense fallback={<div className="h-16 border-b border-[#e2d8c8] bg-[#faf7f2]" />}>
+            <OnlineStatus />
+            <Suspense fallback={<div className="h-[var(--header-height)] border-b border-[#dcd4c4] bg-[#f5f1e8]" />}>
               <Navbar />
             </Suspense>
             <main className="flex-1">{children}</main>
+            <InstallPrompt />
             <Footer />
           </AuthProvider>
         </LanguageProvider>

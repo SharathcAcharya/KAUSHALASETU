@@ -14,29 +14,36 @@ export function CloudinaryImageUpload({
   onUploaded,
   currentUrl,
   onClear,
+  multiple = false,
 }: {
-  folder: "profiles" | "portfolios" | "heritage" | "enquiries";
+  folder: "artisans" | "profiles" | "portfolios" | "products" | "heritage" | "enquiries";
   onUploaded: (url: string) => void;
   currentUrl?: string;
   onClear?: () => void;
+  multiple?: boolean;
 }) {
   const { getIdToken } = useAuth();
   const { t } = useLanguage();
   const [uploading, setUploading] = useState(false);
+  const [progressLabel, setProgressLabel] = useState("");
+  const [localPreview, setLocalPreview] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (files.length === 0) return;
     setError("");
 
-    if (!ALLOWED_TYPES.includes(file.type)) {
-      setError(t.common.invalidFileType);
-      return;
-    }
-    if (file.size > MAX_BYTES) {
-      setError(t.common.fileTooLarge);
-      return;
+    for (const file of files) {
+      if (!ALLOWED_TYPES.includes(file.type)) {
+        setError(t.common.invalidFileType);
+        return;
+      }
+      if (file.size > MAX_BYTES) {
+        setError(t.common.fileTooLarge);
+        return;
+      }
     }
 
     setUploading(true);
@@ -48,68 +55,67 @@ export function CloudinaryImageUpload({
         return;
       }
 
-      const signRes = await fetch("/api/upload/sign", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          folder,
-          fileType: file.type,
-          fileSize: file.size,
-        }),
-      });
+      for (let i = 0; i < files.length; i += 1) {
+        const file = files[i];
+        setProgressLabel(
+          files.length > 1
+            ? `${t.common.uploading} (${i + 1}/${files.length})`
+            : t.common.uploading
+        );
 
-      const signJson = await signRes.json();
-      if (!signRes.ok || !signJson.ok) {
-        setError(signJson?.error?.message || t.common.errorGeneric);
-        setUploading(false);
-        return;
-      }
+        const previewUrl = URL.createObjectURL(file);
+        setLocalPreview(previewUrl);
 
-      const { cloudName, apiKey, timestamp, folder: signedFolder, signature } =
-        signJson.data;
+        const formData = new FormData();
+        formData.append("file", file);
+        formData.append("folder", folder);
 
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("api_key", apiKey);
-      formData.append("timestamp", String(timestamp));
-      formData.append("folder", signedFolder);
-      formData.append("signature", signature);
-
-      const uploadRes = await fetch(
-        `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
-        {
+        const uploadRes = await fetch("/api/upload", {
           method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
           body: formData,
-        }
-      );
+        });
 
-      const uploadJson = await uploadRes.json();
-      if (!uploadRes.ok || !uploadJson.secure_url) {
-        setError(t.common.errorGeneric);
-      } else {
-        onUploaded(uploadJson.secure_url);
+        URL.revokeObjectURL(previewUrl);
+        setLocalPreview(null);
+
+        const uploadJson = await uploadRes.json();
+        if (!uploadRes.ok || !uploadJson.ok || !uploadJson.data?.url) {
+          setError(uploadJson?.error?.message || t.common.errorGeneric);
+          break;
+        }
+
+        onUploaded(uploadJson.data.url);
       }
     } catch {
       setError(t.common.errorGeneric);
     } finally {
+      setLocalPreview(null);
+      setProgressLabel("");
       setUploading(false);
     }
   };
 
+  const displayUrl = localPreview || currentUrl;
+
   return (
     <div className="space-y-2">
-      {currentUrl ? (
+      {displayUrl ? (
         <div className="relative inline-block">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={currentUrl}
+            src={displayUrl}
             alt="Uploaded preview"
-            className="h-32 w-32 rounded-lg border border-[#e2d8c8] object-cover"
+            className="h-32 w-32 rounded-md border border-[#dcd4c4] object-cover"
           />
-          {onClear && (
+          {uploading && (
+            <div className="absolute inset-0 flex items-center justify-center rounded-md bg-[#1f211f]/60 text-xs font-medium text-[#fcfaf5]">
+              <Loader2 className="h-5 w-5 animate-spin" />
+            </div>
+          )}
+          {onClear && !uploading && (
             <Button
               type="button"
               variant="destructive"
@@ -123,23 +129,24 @@ export function CloudinaryImageUpload({
           )}
         </div>
       ) : (
-        <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-dashed border-[#9e4f28]/50 bg-[#faf7f2] px-4 py-2.5 text-sm font-medium text-[#1c2536] hover:bg-[#f2ece1]">
+        <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-dashed border-[#a65e45]/60 bg-[#fcfaf5] px-4 py-2.5 text-sm font-medium text-[#1f211f] hover:bg-[#ece6da]/70">
           {uploading ? (
-            <Loader2 className="h-4 w-4 animate-spin text-[#9e4f28]" />
+            <Loader2 className="h-4 w-4 animate-spin text-[#a65e45]" />
           ) : (
-            <Upload className="h-4 w-4 text-[#9e4f28]" />
+            <Upload className="h-4 w-4 text-[#a65e45]" />
           )}
-          <span>{uploading ? t.common.uploading : t.common.uploadImage}</span>
+          <span>{uploading ? progressLabel || t.common.uploading : t.common.uploadImage}</span>
           <input
             type="file"
             accept="image/jpeg,image/png,image/webp"
+            multiple={multiple}
             onChange={handleFileChange}
             disabled={uploading}
             className="sr-only"
           />
         </label>
       )}
-      {error && <p className="text-xs font-medium text-[#b42318]">{error}</p>}
+      {error && <p className="text-xs font-medium text-[#a82c24]">{error}</p>}
     </div>
   );
 }

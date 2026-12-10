@@ -135,3 +135,22 @@ export const orderUpdateSchema = z.object({
 export const adminRoleUpdateSchema = z.object({
   role: z.enum(["customer", "artisan", "coordinator", "admin"]),
 });
+
+export const customerRegisterSchema = z.object({
+  displayName: z.string().trim().min(2).max(120),
+  phone: z.string().trim().min(7).max(25),
+  location: z.string().trim().min(2).max(120),
+  accountType: z.enum(["customer", "retailer"]).default("customer"),
+  preferredLanguage: localeSchema.default("kn"),
+});
+
+export const productCreateSchema = z.object({
+  name: z.string().trim().min(2).max(140),
+  nameKn: z.string().trim().max(140).optional(),
+  craftCategory: z.string().trim().min(2).max(80),
+  description: z.string().trim().min(5).max(2000),
+  images: z.array(z.string().url()).max(8).default([]),
+  materialDetails: z.string().trim().max(300).optional(),
+  priceNote: z.string().trim().max(120).optional(),
+  isCustomisable: z.boolean().default(true),
+});

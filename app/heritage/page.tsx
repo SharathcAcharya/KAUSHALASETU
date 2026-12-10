@@ -19,6 +19,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { CloudinaryImageUpload } from "@/components/upload/cloudinary-image-upload";
+import { SmartVoiceAssistant } from "@/components/voice/smart-voice-assistant";
 
 interface HeritageItem {
   _id: string;
@@ -193,6 +194,25 @@ export default function HeritageVaultPage() {
           </CardHeader>
           <CardContent>
             <form onSubmit={handleCreate} className="space-y-4">
+              <SmartVoiceAssistant
+                onExtract={(extracted) => {
+                  if (extracted.productName && !title) {
+                    setTitle(extracted.productName);
+                  }
+                  if (extracted.craftCategory) {
+                    setCraftCategory(extracted.craftCategory);
+                  }
+                  if (extracted.materials) {
+                    setMaterialsOrDetails(extracted.materials);
+                  }
+                  if (extracted.skills.length > 0) {
+                    setTagsInput(extracted.skills.join(", "));
+                  }
+                  if (extracted.description) {
+                    setDescription(extracted.description);
+                  }
+                }}
+              />
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-sm font-medium">

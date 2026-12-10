@@ -28,7 +28,9 @@ function NewEnquiryContent() {
   const [artisanId, setArtisanId] = useState(searchParams.get("artisanId") || "");
   const [customerName, setCustomerName] = useState(appUser?.displayName || "");
   const [contactDetails, setContactDetails] = useState("");
-  const [requiredService, setRequiredService] = useState("");
+  const [requiredService, setRequiredService] = useState(
+    searchParams.get("service") || ""
+  );
   const [description, setDescription] = useState("");
   const [referenceImageUrl, setReferenceImageUrl] = useState("");
   const [preferredLanguage, setPreferredLanguage] = useState(locale);

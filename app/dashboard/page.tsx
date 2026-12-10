@@ -14,7 +14,11 @@ export default function DashboardHubPage() {
 
   useEffect(() => {
     if (!loading && appUser) {
-      router.replace(`/dashboard/${appUser.role}`);
+      if (appUser.role === "artisan" && !appUser.artisanOnboardingCompleted) {
+        router.replace("/register/artisan");
+      } else {
+        router.replace(`/dashboard/${appUser.role}`);
+      }
     }
   }, [loading, appUser, router]);
 

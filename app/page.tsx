@@ -1,36 +1,29 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   Search,
-  Gem,
-  Hammer,
-  Anvil,
-  Landmark,
-  Sparkles,
   ArrowRight,
   ShieldCheck,
   BookOpen,
+  MapPin,
+  Award,
+  MessageSquarePlus,
 } from "lucide-react";
 import { useLanguage } from "@/components/providers/language-provider";
+import { useAuth } from "@/components/providers/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { ArtisanCard, type ArtisanSummary } from "@/components/artisans/artisan-card";
 import { BrandLogo } from "@/components/brand/brand-logo";
-
-interface CategoryItem {
-  slug: string;
-  nameKn: string;
-  nameEn: string;
-  nameTcy?: string;
-  descriptionKn: string;
-  descriptionEn: string;
-  icon: string;
-}
+import { JewelleryJourney } from "@/components/home/jewellery-journey";
+import { WoodcraftJourney } from "@/components/home/woodcraft-journey";
+import { WoodcraftServices } from "@/components/home/woodcraft-services";
+import { CraftDiscovery } from "@/components/home/craft-discovery";
+import type { ArtisanSummary } from "@/components/artisans/artisan-card";
 
 interface HeritageSummary {
   _id: string;
@@ -39,37 +32,33 @@ interface HeritageSummary {
   titleKn?: string;
   craftCategory: string;
   description: string;
+  attribution?: string;
   approximateYear?: string;
   isSample?: boolean;
 }
 
-const CATEGORY_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
-  Gem,
-  Hammer,
-  Anvil,
-  Landmark,
-  Sparkles,
-};
-
 export default function HomePage() {
   const { t, locale } = useLanguage();
+  const { status, appUser } = useAuth();
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
-  const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [artisans, setArtisans] = useState<ArtisanSummary[]>([]);
+  const [carpentryArtisans, setCarpentryArtisans] = useState<ArtisanSummary[]>([]);
   const [heritage, setHeritage] = useState<HeritageSummary[]>([]);
 
   useEffect(() => {
     Promise.all([
-      fetch("/api/categories").then((r) => r.json()).catch(() => null),
       fetch("/api/artisans?limit=4").then((r) => r.json()).catch(() => null),
+      fetch("/api/artisans?category=carpentry&limit=4")
+        .then((r) => r.json())
+        .catch(() => null),
       fetch("/api/heritage?limit=3").then((r) => r.json()).catch(() => null),
-    ]).then(([catRes, artRes, herRes]) => {
-      if (catRes?.ok && Array.isArray(catRes.data?.categories)) {
-        setCategories(catRes.data.categories);
-      }
+    ]).then(([artRes, carpRes, herRes]) => {
       if (artRes?.ok && Array.isArray(artRes.data?.artisans)) {
         setArtisans(artRes.data.artisans);
+      }
+      if (carpRes?.ok && Array.isArray(carpRes.data?.artisans)) {
+        setCarpentryArtisans(carpRes.data.artisans);
       }
       if (herRes?.ok && Array.isArray(herRes.data?.designs)) {
         setHeritage(herRes.data.designs);
@@ -83,55 +72,69 @@ export default function HomePage() {
     router.push(q ? `/artisans?q=${encodeURIComponent(q)}` : "/artisans");
   };
 
+  const leadArtisan = artisans[0];
+  const otherArtisans = artisans.slice(1, 4);
+
+  const authenticatedDashboardHref =
+    status === "authenticated" && appUser
+      ? appUser.role === "artisan" && !appUser.artisanOnboardingCompleted
+        ? "/register/artisan"
+        : `/dashboard/${appUser.role}`
+      : null;
+
+  const artisanCtaHref =
+    status === "authenticated" &&
+    appUser?.role === "artisan" &&
+    appUser.artisanOnboardingCompleted
+      ? "/dashboard/artisan"
+      : "/register/artisan";
+
   return (
     <div className="flex flex-col">
-      {/* Hero Section */}
-      <section className="heritage-border-pattern border-b border-[#e2d8c8] bg-[#faf7f2]">
-        <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-14 lg:py-18">
-          <div className="grid gap-8 lg:grid-cols-12 lg:items-center">
-            <div className="lg:col-span-7 space-y-6">
-              <Badge variant="primary" className="px-3 py-1 text-sm">
-                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                {t.home.heroBadge}
-              </Badge>
+      {/* 1. Cinematic Hero — fills complete first viewport below header */}
+      <section className="min-h-[calc(100svh-var(--header-height))] flex items-center border-b border-[#dcd4c4] bg-[#f5f1e8]">
+        <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:py-8">
+          <div className="grid gap-8 lg:gap-10 lg:grid-cols-12 lg:items-center">
+            <div className="lg:col-span-7 space-y-4 sm:space-y-5">
+              <div className="inline-flex items-center gap-2 border-b border-[#a98445]/50 pb-1.5 text-xs sm:text-sm font-medium tracking-wide text-[#a65e45]">
+                <span>{t.home.heroBadge}</span>
+              </div>
 
-              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-[#1c2536] leading-tight">
+              <h1 className="font-editorial text-3xl sm:text-4xl lg:text-[2.75rem] xl:text-[3.15rem] font-semibold tracking-tight text-[#1f211f] leading-[1.16]">
                 {t.home.heroTitle}
               </h1>
 
-              <p className="text-base sm:text-lg text-[#546070] leading-relaxed">
+              <p className="max-w-2xl text-base sm:text-lg text-[#77746d] leading-relaxed">
                 {t.home.heroSubtitle}
               </p>
 
-              {/* Quick Search */}
               <form
                 onSubmit={handleSearch}
-                className="flex flex-col sm:flex-row gap-2.5 pt-2"
+                className="flex flex-col sm:flex-row gap-2.5 pt-1 max-w-xl"
                 role="search"
                 aria-label={t.home.searchHeading}
               >
                 <div className="relative flex-1">
                   <Search
-                    className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-[#546070]"
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#77746d]"
                     aria-hidden="true"
                   />
                   <Input
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={t.common.searchPlaceholder}
-                    className="pl-11 h-12 bg-white shadow-xs"
+                    className="pl-10 h-12 bg-[#fcfaf5] border-[#dcd4c4]"
                     aria-label={t.common.searchPlaceholder}
                   />
                 </div>
-                <Button type="submit" size="lg" className="shrink-0">
+                <Button type="submit" size="lg" variant="navy" className="shrink-0">
                   {t.common.search}
                 </Button>
               </form>
 
-              {/* Primary CTAs */}
-              <div className="flex flex-wrap gap-3 pt-2">
+              <div className="flex flex-wrap items-center gap-3 pt-1">
                 <Link href="/artisans">
-                  <Button variant="navy" size="lg">
+                  <Button size="lg">
                     {t.home.heroCtaBrowse}
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </Button>
@@ -142,128 +145,209 @@ export default function HomePage() {
                     {t.home.heroCtaHeritage}
                   </Button>
                 </Link>
-                <Link href="/login">
-                  <Button variant="secondary" size="lg">
-                    {t.home.heroCtaRegister}
-                  </Button>
+                <Link
+                  href={authenticatedDashboardHref ?? "/register"}
+                  className="px-2 py-2 text-sm font-semibold text-[#1f211f] underline decoration-[#a98445] underline-offset-4 hover:text-[#a65e45]"
+                >
+                  {authenticatedDashboardHref ? t.nav.dashboard : t.home.heroCtaRegister}
                 </Link>
               </div>
             </div>
 
-            <div className="lg:col-span-5 flex justify-center lg:justify-end">
-              <BrandLogo
-                variant="full"
-                priority
-                className="w-full max-w-[440px] bg-white p-4 sm:p-6 shadow-sm"
-              />
+            <div className="lg:col-span-5 flex flex-col items-center lg:items-end">
+              <div className="relative aspect-[4/3] w-full max-w-[440px] lg:max-w-[460px] xl:max-w-[520px] overflow-hidden rounded-md border border-[#dcd4c4] bg-[#1f211f] shadow-sm">
+                <Image
+                  src="/journey/hero-craft.jpg"
+                  alt={t.meta.tagline}
+                  fill
+                  priority
+                  sizes="(max-width: 1024px) 100vw, 520px"
+                  className="object-cover"
+                />
+                <div className="absolute bottom-3 left-3 rounded-sm border border-[#dcd4c4]/40 bg-[#fcfaf5]/95 p-2 shadow-xs">
+                  <BrandLogo variant="compact" priority />
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Craft Categories */}
-      <section className="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6">
-        <div className="mb-8 space-y-1.5">
-          <h2 className="text-2xl sm:text-3xl font-bold text-[#1c2536]">
-            {t.home.categoriesTitle}
-          </h2>
-          <p className="text-sm sm:text-base text-[#546070]">
-            {t.home.categoriesSubtitle}
-          </p>
-        </div>
+      {/* 2. Goldsmith Jewellery Journey (3D PBR) */}
+      <JewelleryJourney />
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {categories.map((cat) => {
-            const IconComp = CATEGORY_ICONS[cat.icon] || Sparkles;
-            const title =
-              locale === "en"
-                ? cat.nameEn
-                : locale === "tcy" && cat.nameTcy
-                ? cat.nameTcy
-                : cat.nameKn;
-            const desc = locale === "en" ? cat.descriptionEn : cat.descriptionKn;
-            return (
-              <Link
-                key={cat.slug}
-                href={`/artisans?category=${encodeURIComponent(cat.slug)}`}
-                className="group"
-              >
-                <Card className="h-full transition-all group-hover:border-[#9e4f28]/50 group-hover:shadow-md">
-                  <CardHeader className="flex flex-row items-start gap-3.5 pb-2">
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#f2ece1] text-[#9e4f28] group-hover:bg-[#9e4f28] group-hover:text-white transition-colors">
-                      <IconComp className="h-5 w-5" aria-hidden="true" />
+      {/* 3. Woodcraft Journey (3D Timber to Masterpiece) + Dedicated Woodcraft Services */}
+      <WoodcraftJourney />
+      <WoodcraftServices carpentryArtisans={carpentryArtisans} />
+
+      {/* 4. Explore Traditional Crafts */}
+      <CraftDiscovery />
+
+      {/* 5. Featured Real Artisan Stories */}
+      <section className="border-b border-[#dcd4c4] bg-[#fcfaf5] py-14 sm:py-18">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 space-y-10">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between border-b border-[#dcd4c4] pb-5">
+            <div className="space-y-1.5 max-w-2xl">
+              <h2 className="font-editorial text-2xl sm:text-4xl font-semibold text-[#1f211f]">
+                {t.home.craftedByHandsTitle}
+              </h2>
+              <p className="text-sm sm:text-base text-[#77746d]">
+                {t.home.craftedByHandsSubtitle}
+              </p>
+            </div>
+            <Link
+              href="/artisans"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#a65e45] hover:underline underline-offset-4"
+            >
+              {t.home.heroCtaBrowse}
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          </div>
+
+          {leadArtisan && (
+            <div className="grid gap-8 lg:grid-cols-12 items-start">
+              <div className="lg:col-span-6 rounded-lg border border-[#dcd4c4] bg-[#f5f1e8] p-6 sm:p-8 space-y-5">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex items-center gap-4">
+                    {leadArtisan.profilePhoto ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={leadArtisan.profilePhoto}
+                        alt={
+                          locale !== "en" && leadArtisan.nameKn
+                            ? leadArtisan.nameKn
+                            : leadArtisan.name
+                        }
+                        className="h-18 w-18 rounded-md border border-[#dcd4c4] object-cover shrink-0"
+                      />
+                    ) : (
+                      <div className="flex h-18 w-18 shrink-0 items-center justify-center rounded-md border border-[#a98445]/40 bg-[#fcfaf5] font-editorial text-2xl font-bold text-[#a65e45]">
+                        {(locale !== "en" && leadArtisan.nameKn
+                          ? leadArtisan.nameKn
+                          : leadArtisan.name
+                        ).slice(0, 1)}
+                      </div>
+                    )}
+                    <div>
+                      <h3 className="font-editorial text-2xl font-semibold text-[#1f211f]">
+                        {locale !== "en" && leadArtisan.nameKn
+                          ? leadArtisan.nameKn
+                          : leadArtisan.name}
+                      </h3>
+                      <p className="mt-0.5 flex items-center gap-1.5 text-sm text-[#77746d]">
+                        <MapPin className="h-3.5 w-3.5 text-[#a65e45]" />
+                        {leadArtisan.location}, {leadArtisan.district}
+                      </p>
+                    </div>
+                  </div>
+                  {leadArtisan.isSample && (
+                    <Badge variant="accent">{t.common.sampleBadge}</Badge>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2 text-sm font-medium text-[#1f211f]">
+                  <Award className="h-4 w-4 text-[#a98445]" />
+                  <span>
+                    {leadArtisan.yearsExperience} {t.artisans.yearsExp}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {leadArtisan.skills.map((sk, i) => (
+                    <span
+                      key={i}
+                      className="rounded-sm border border-[#dcd4c4] bg-[#fcfaf5] px-2.5 py-1 text-xs text-[#1f211f]"
+                    >
+                      {sk}
                     </span>
-                    <CardTitle className="text-base sm:text-lg leading-snug">
-                      {title}
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <p className="text-sm text-[#546070]">{desc}</p>
-                  </CardContent>
-                </Card>
-              </Link>
-            );
-          })}
+                  ))}
+                </div>
+
+                <div className="pt-2">
+                  <Link href={`/artisans/${leadArtisan._id}`}>
+                    <Button variant="navy">
+                      {t.home.discoverProfile}
+                      <ArrowRight className="h-4 w-4" />
+                    </Button>
+                  </Link>
+                </div>
+              </div>
+
+              <div className="lg:col-span-6 divide-y divide-[#dcd4c4] border-y border-[#dcd4c4]">
+                {otherArtisans.map((artisan) => {
+                  const name =
+                    locale !== "en" && artisan.nameKn
+                      ? artisan.nameKn
+                      : artisan.name;
+                  return (
+                    <div
+                      key={artisan._id}
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 py-5"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <h3 className="font-editorial text-xl font-semibold text-[#1f211f]">
+                            {name}
+                          </h3>
+                          {artisan.isSample && (
+                            <Badge variant="accent">{t.common.sampleBadge}</Badge>
+                          )}
+                        </div>
+                        <p className="text-sm text-[#77746d]">
+                          {artisan.location}, {artisan.district} ·{" "}
+                          {artisan.yearsExperience} {t.artisans.yearsExp}
+                        </p>
+                        <p className="text-xs text-[#1f211f]/80">
+                          {artisan.skills.slice(0, 2).join(" · ")}
+                        </p>
+                      </div>
+                      <Link href={`/artisans/${artisan._id}`} className="shrink-0">
+                        <Button variant="outline" size="sm">
+                          {t.home.discoverProfile}
+                        </Button>
+                      </Link>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       </section>
 
-      {/* Featured Artisans */}
-      <section className="border-y border-[#e2d8c8] bg-[#f2ece1]/45 py-12">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <div className="space-y-1.5">
-              <h2 className="text-2xl sm:text-3xl font-bold text-[#1c2536]">
-                {t.home.featuredArtisansTitle}
+      {/* 6. Digital Heritage Vault */}
+      <section className="border-b border-[#dcd4c4] bg-[#f5f1e8] py-14 sm:py-18">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 space-y-8">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between border-b border-[#dcd4c4] pb-5">
+            <div className="space-y-1.5 max-w-2xl">
+              <h2 className="font-editorial text-2xl sm:text-4xl font-semibold text-[#1f211f]">
+                {t.home.featuredHeritageTitle}
               </h2>
-              <p className="text-sm sm:text-base text-[#546070]">
-                {t.home.featuredArtisansSubtitle}
+              <p className="text-sm sm:text-base text-[#77746d]">
+                {t.home.featuredHeritageSubtitle}
               </p>
             </div>
-            <Link href="/artisans">
+            <Link href="/heritage">
               <Button variant="outline">
-                {t.home.heroCtaBrowse}
+                {t.home.exploreVaultCta}
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Button>
             </Link>
           </div>
 
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {artisans.map((artisan) => (
-              <ArtisanCard key={artisan._id} artisan={artisan} />
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Featured Digital Heritage */}
-      <section className="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6">
-        <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div className="space-y-1.5">
-            <h2 className="text-2xl sm:text-3xl font-bold text-[#1c2536]">
-              {t.home.featuredHeritageTitle}
-            </h2>
-            <p className="text-sm sm:text-base text-[#546070]">
-              {t.home.featuredHeritageSubtitle}
-            </p>
-          </div>
-          <Link href="/heritage">
-            <Button variant="outline">
-              {t.home.heroCtaHeritage}
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Button>
-          </Link>
-        </div>
-
-        <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {heritage.map((item) => {
-            const title =
-              locale !== "en" && item.titleKn ? item.titleKn : item.title;
-            return (
-              <Link key={item._id} href={`/heritage/${item._id}`}>
-                <Card className="h-full transition-shadow hover:shadow-md">
-                  <CardHeader className="pb-2">
+          <div className="grid gap-6 md:grid-cols-3">
+            {heritage.map((item) => {
+              const title =
+                locale !== "en" && item.titleKn ? item.titleKn : item.title;
+              return (
+                <Link
+                  key={item._id}
+                  href={`/heritage/${item._id}`}
+                  className="group flex flex-col justify-between rounded-md border border-[#dcd4c4] bg-[#fcfaf5] p-6 transition-colors hover:border-[#a98445]"
+                >
+                  <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-semibold text-[#9e4f28]">
+                      <span className="font-mono text-xs font-semibold text-[#a65e45]">
                         {item.designCode}
                       </span>
                       <div className="flex gap-1.5">
@@ -276,72 +360,54 @@ export default function HomePage() {
                         )}
                       </div>
                     </div>
-                    <CardTitle className="mt-2 text-base sm:text-lg">
+                    <h3 className="font-editorial text-xl font-semibold text-[#1f211f] group-hover:text-[#a65e45]">
                       {title}
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-2">
-                    <p className="text-sm text-[#546070] line-clamp-3">
+                    </h3>
+                    <p className="text-sm text-[#77746d] line-clamp-3 leading-relaxed">
                       {item.description}
                     </p>
-                    {item.approximateYear && (
-                      <p className="text-xs font-medium text-[#1c2536]">
-                        {item.approximateYear}
-                      </p>
-                    )}
-                  </CardContent>
-                </Card>
-              </Link>
-            );
-          })}
+                  </div>
+                  <div className="mt-4 border-t border-[#dcd4c4] pt-3 text-xs text-[#77746d]">
+                    {item.attribution || item.approximateYear}
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
         </div>
       </section>
 
-      {/* How KaushalaSetu Works */}
-      <section className="border-t border-[#e2d8c8] bg-white py-12">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="mb-8 max-w-2xl space-y-1.5">
-            <h2 className="text-2xl sm:text-3xl font-bold text-[#1c2536]">
-              {t.home.howItWorksTitle}
+      {/* 7. Customer & Artisan Connection + Final CTA */}
+      <section className="bg-[#1f211f] py-14 text-[#fcfaf5]">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+          <div className="space-y-2 max-w-2xl">
+            <h2 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#fcfaf5]">
+              {t.home.artisanBannerTitle}
             </h2>
-            <p className="text-sm sm:text-base text-[#546070]">
-              {t.home.howItWorksSubtitle}
+            <p className="text-sm sm:text-base text-[#dcd4c4]">
+              {t.home.artisanBannerDesc}
             </p>
           </div>
-
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              { title: t.home.step1Title, desc: t.home.step1Desc },
-              { title: t.home.step2Title, desc: t.home.step2Desc },
-              { title: t.home.step3Title, desc: t.home.step3Desc },
-              { title: t.home.step4Title, desc: t.home.step4Desc },
-            ].map((step, idx) => (
-              <div
-                key={idx}
-                className="rounded-xl border border-[#e2d8c8] bg-[#faf7f2] p-5 space-y-2"
+          <div className="flex flex-wrap gap-3 shrink-0">
+            <Link href="/enquiries/new">
+              <Button
+                size="lg"
+                variant="outline"
+                className="border-[#dcd4c4]/40 bg-transparent text-[#fcfaf5] hover:bg-[#fcfaf5]/10"
               >
-                <h3 className="text-base font-bold text-[#9e4f28]">{step.title}</h3>
-                <p className="text-sm text-[#546070] leading-relaxed">
-                  {step.desc}
-                </p>
-              </div>
-            ))}
-          </div>
-
-          {/* Artisan Registration CTA Banner */}
-          <div className="mt-10 rounded-2xl border border-[#9e4f28]/30 bg-[#1c2536] p-6 sm:p-8 text-white flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
-            <div className="space-y-1.5 max-w-2xl">
-              <h3 className="text-xl sm:text-2xl font-bold">
-                {t.home.artisanBannerTitle}
-              </h3>
-              <p className="text-sm sm:text-base text-white/80">
-                {t.home.artisanBannerDesc}
-              </p>
-            </div>
-            <Link href="/dashboard/artisan" className="shrink-0">
-              <Button size="lg" className="bg-[#c58932] hover:bg-[#a97223] text-white">
-                {t.home.artisanBannerCta}
-                <ArrowRight className="h-4 w-4" />
+                <MessageSquarePlus className="h-4 w-4" />
+                {t.nav.newEnquiry}
+              </Button>
+            </Link>
+            <Link href={artisanCtaHref}>
+              <Button
+                size="lg"
+                className="bg-[#a98445] hover:bg-[#bd9652] text-[#1f211f] font-semibold"
+              >
+                {artisanCtaHref === "/dashboard/artisan"
+                  ? t.nav.dashboard
+                  : t.home.artisanBannerCta}
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Button>
             </Link>
           </div>

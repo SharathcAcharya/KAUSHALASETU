@@ -40,6 +40,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (
+      (parsed.data.folder === "heritage") &&
+      !["artisan", "coordinator", "admin"].includes(auth.user.role)
+    ) {
+      return apiError(
+        "FORBIDDEN",
+        "Only artisans, coordinators, or administrators can upload heritage images.",
+        403
+      );
+    }
+
     const timestamp = Math.round(Date.now() / 1000);
     const folder = `kaushalasetu/${parsed.data.folder}/${auth.user._id.toString()}`;
 

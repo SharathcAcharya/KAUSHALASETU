@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useLanguage } from "@/components/providers/language-provider";
 import { useAuth } from "@/components/providers/auth-provider";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Select } from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { BrandLogo } from "@/components/brand/brand-logo";
@@ -19,34 +21,80 @@ interface AssignedArtisan {
   approvalStatus: string;
 }
 
+interface EnquiryRow {
+  _id: string;
+  referenceCode: string;
+  customerName: string;
+  contactDetails: string;
+  requiredService: string;
+  description: string;
+  status: string;
+}
+
 export default function CoordinatorDashboardPage() {
   const { t, locale } = useLanguage();
   const { appUser, loading, getIdToken } = useAuth();
   const [artisans, setArtisans] = useState<AssignedArtisan[]>([]);
-  const [enquiriesCount, setEnquiriesCount] = useState(0);
+  const [enquiries, setEnquiries] = useState<EnquiryRow[]>([]);
+  const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
   const [heritageCount, setHeritageCount] = useState(0);
+
+  const loadCoordinatorData = useCallback(async () => {
+    const token = await getIdToken();
+    if (!token) return;
+    const [aRes, eRes, hRes] = await Promise.all([
+      fetch("/api/artisans?mine=true", {
+        headers: { Authorization: `Bearer ${token}` },
+      }).then((r) => r.json()),
+      fetch("/api/enquiries", {
+        headers: { Authorization: `Bearer ${token}` },
+      }).then((r) => r.json()),
+      fetch("/api/heritage?scope=manage", {
+        headers: { Authorization: `Bearer ${token}` },
+      }).then((r) => r.json()),
+    ]);
+    if (aRes?.ok) setArtisans(aRes.data.artisans || []);
+    if (eRes?.ok) setEnquiries(eRes.data.enquiries || []);
+    if (hRes?.ok) setHeritageCount((hRes.data.designs || []).length);
+  }, [getIdToken]);
 
   useEffect(() => {
     if (!appUser) return;
-    getIdToken().then((token) => {
-      if (!token) return;
-      Promise.all([
-        fetch("/api/artisans?mine=true", {
-          headers: { Authorization: `Bearer ${token}` },
-        }).then((r) => r.json()),
-        fetch("/api/enquiries", {
-          headers: { Authorization: `Bearer ${token}` },
-        }).then((r) => r.json()),
-        fetch("/api/heritage?scope=manage", {
-          headers: { Authorization: `Bearer ${token}` },
-        }).then((r) => r.json()),
-      ]).then(([aRes, eRes, hRes]) => {
-        if (aRes?.ok) setArtisans(aRes.data.artisans || []);
-        if (eRes?.ok) setEnquiriesCount((eRes.data.enquiries || []).length);
-        if (hRes?.ok) setHeritageCount((hRes.data.designs || []).length);
-      });
+    queueMicrotask(() => {
+      void loadCoordinatorData();
     });
-  }, [appUser, getIdToken]);
+  }, [appUser, loadCoordinatorData]);
+
+  const handleEnquiryStatus = async (id: string, status: string) => {
+    const token = await getIdToken();
+    if (!token) return;
+    await fetch(`/api/enquiries/${id}`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ status }),
+    });
+    loadCoordinatorData();
+  };
+
+  const handleAddNote = async (id: string) => {
+    const note = (noteDrafts[id] || "").trim();
+    if (!note) return;
+    const token = await getIdToken();
+    if (!token) return;
+    await fetch(`/api/enquiries/${id}`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ internalNote: note }),
+    });
+    setNoteDrafts((prev) => ({ ...prev, [id]: "" }));
+    loadCoordinatorData();
+  };
 
   if (loading) {
     return <div className="p-12 text-center">{t.common.loading}</div>;
@@ -90,7 +138,7 @@ export default function CoordinatorDashboardPage() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-3xl font-bold text-[#9e4f28]">{enquiriesCount}</p>
+            <p className="text-3xl font-bold text-[#9e4f28]">{enquiries.length}</p>
           </CardContent>
         </Card>
         <Card>
@@ -144,6 +192,72 @@ export default function CoordinatorDashboardPage() {
                 </div>
               ))}
             </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t.dashboard.enquiryAssistance}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {enquiries.length === 0 ? (
+            <p className="text-sm text-[#77746d]">{t.enquiries.noEnquiries}</p>
+          ) : (
+            enquiries.map((enq) => (
+              <div
+                key={enq._id}
+                className="rounded-md border border-[#dcd4c4] bg-[#f5f1e8] p-4 space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-xs font-bold text-[#a65e45]">
+                    {enq.referenceCode}
+                  </span>
+                  <span className="text-xs text-[#77746d]">{enq.contactDetails}</span>
+                </div>
+                <p className="font-semibold text-sm">
+                  {enq.customerName} — {enq.requiredService}
+                </p>
+                <p className="text-sm text-[#77746d]">{enq.description}</p>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <Select
+                    value={enq.status}
+                    onChange={(e) => handleEnquiryStatus(enq._id, e.target.value)}
+                    className="sm:w-52"
+                  >
+                    {Object.keys(t.enquiries.statuses).map((st) => (
+                      <option key={st} value={st}>
+                        {
+                          t.enquiries.statuses[
+                            st as keyof typeof t.enquiries.statuses
+                          ]
+                        }
+                      </option>
+                    ))}
+                  </Select>
+                  <div className="flex flex-1 gap-2">
+                    <Input
+                      value={noteDrafts[enq._id] || ""}
+                      onChange={(e) =>
+                        setNoteDrafts((prev) => ({
+                          ...prev,
+                          [enq._id]: e.target.value,
+                        }))
+                      }
+                      placeholder={t.enquiries.addNote}
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => handleAddNote(enq._id)}
+                    >
+                      {t.enquiries.addNote}
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            ))
           )}
         </CardContent>
       </Card>

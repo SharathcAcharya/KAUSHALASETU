@@ -13,7 +13,7 @@ import { BrandLogo } from "@/components/brand/brand-logo";
 export function Navbar() {
   const pathname = usePathname();
   const { t } = useLanguage();
-  const { appUser, firebaseUser, signOut } = useAuth();
+  const { status, signOut } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const navItems = [
@@ -23,11 +23,11 @@ export function Navbar() {
     { href: "/enquiries/new", label: t.nav.newEnquiry },
   ];
 
-  const isLoggedIn = Boolean(appUser || firebaseUser);
+  const isLoggedIn = status === "authenticated";
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[#e2d8c8] bg-[#faf7f2]/95 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+    <header className="sticky top-0 z-40 border-b border-[#dcd4c4] bg-[#f5f1e8]/95 backdrop-blur-xs">
+      <div className="mx-auto flex h-[calc(var(--header-height)-1px)] max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
         <Link
           href="/"
           className="flex items-center hover:opacity-95"
@@ -46,10 +46,10 @@ export function Navbar() {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`rounded-lg px-3.5 py-2 text-sm font-medium transition-colors ${
+                className={`rounded-md px-3.5 py-2 text-sm font-medium transition-colors ${
                   active
-                    ? "bg-[#f2ece1] text-[#9e4f28] font-semibold"
-                    : "text-[#1c2536] hover:bg-[#f2ece1]/70"
+                    ? "bg-[#ece6da] text-[#a65e45] font-semibold"
+                    : "text-[#1f211f] hover:bg-[#ece6da]/70"
                 }`}
               >
                 {item.label}
@@ -63,7 +63,12 @@ export function Navbar() {
             <LanguageSelector compact />
           </div>
 
-          {isLoggedIn ? (
+          {status === "loading" ? (
+            <div className="hidden sm:flex items-center gap-2">
+              <div className="h-9 w-20 rounded-md bg-[#ece6da]/70" aria-hidden="true" />
+              <div className="h-9 w-20 rounded-md bg-[#ece6da]/70" aria-hidden="true" />
+            </div>
+          ) : isLoggedIn ? (
             <div className="hidden sm:flex items-center gap-2">
               <Link href="/dashboard">
                 <Button variant="secondary" size="sm">
@@ -82,12 +87,19 @@ export function Navbar() {
               </Button>
             </div>
           ) : (
-            <Link href="/login" className="hidden sm:block">
-              <Button size="sm">
-                <LogIn className="h-4 w-4" aria-hidden="true" />
-                {t.nav.login}
-              </Button>
-            </Link>
+            <div className="hidden sm:flex items-center gap-2">
+              <Link href="/register">
+                <Button variant="outline" size="sm">
+                  {t.nav.register}
+                </Button>
+              </Link>
+              <Link href="/login">
+                <Button size="sm">
+                  <LogIn className="h-4 w-4" aria-hidden="true" />
+                  {t.nav.login}
+                </Button>
+              </Link>
+            </div>
           )}
 
           {/* Mobile menu button */}
@@ -132,7 +144,12 @@ export function Navbar() {
             })}
           </nav>
           <div className="pt-2 border-t border-[#e2d8c8] flex flex-col gap-2">
-            {isLoggedIn ? (
+            {status === "loading" ? (
+            <div className="hidden sm:flex items-center gap-2">
+              <div className="h-9 w-20 rounded-md bg-[#ece6da]/70" aria-hidden="true" />
+              <div className="h-9 w-20 rounded-md bg-[#ece6da]/70" aria-hidden="true" />
+            </div>
+          ) : isLoggedIn ? (
               <>
                 <Link href="/dashboard" onClick={() => setMobileOpen(false)}>
                   <Button variant="secondary" className="w-full justify-start">
@@ -153,12 +170,19 @@ export function Navbar() {
                 </Button>
               </>
             ) : (
-              <Link href="/login" onClick={() => setMobileOpen(false)}>
-                <Button className="w-full">
-                  <LogIn className="h-4 w-4" aria-hidden="true" />
-                  {t.nav.login}
-                </Button>
-              </Link>
+              <div className="flex flex-col gap-2">
+                <Link href="/register" onClick={() => setMobileOpen(false)}>
+                  <Button variant="outline" className="w-full">
+                    {t.nav.register}
+                  </Button>
+                </Link>
+                <Link href="/login" onClick={() => setMobileOpen(false)}>
+                  <Button className="w-full">
+                    <LogIn className="h-4 w-4" aria-hidden="true" />
+                    {t.nav.login}
+                  </Button>
+                </Link>
+              </div>
             )}
           </div>
         </div>

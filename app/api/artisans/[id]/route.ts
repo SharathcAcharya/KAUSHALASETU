@@ -60,16 +60,23 @@ export async function GET(
       }
     }
 
-    const heritage = await cols.heritageDesigns
-      .find({
-        artisanId: artisan._id,
-        visibility: "public",
-        approvalStatus: "approved",
-        isArchived: false,
-      })
-      .sort({ updatedAt: -1 })
-      .limit(12)
-      .toArray();
+    const [heritage, products] = await Promise.all([
+      cols.heritageDesigns
+        .find({
+          artisanId: artisan._id,
+          visibility: "public",
+          approvalStatus: "approved",
+          isArchived: false,
+        })
+        .sort({ updatedAt: -1 })
+        .limit(12)
+        .toArray(),
+      cols.products
+        .find({ artisanId: artisan._id, isActive: true })
+        .sort({ createdAt: -1 })
+        .limit(24)
+        .toArray(),
+    ]);
 
     return apiOk({
       artisan: {
@@ -81,6 +88,11 @@ export async function GET(
         ...h,
         _id: h._id?.toString(),
         createdBy: h.createdBy.toString(),
+      })),
+      products: products.map((p) => ({
+        ...p,
+        _id: p._id?.toString(),
+        artisanId: p.artisanId.toString(),
       })),
     });
   } catch {

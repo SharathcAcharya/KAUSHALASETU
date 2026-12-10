@@ -257,13 +257,26 @@ export async function POST(req: NextRequest) {
 
     const result = await cols.artisans.insertOne(newArtisan);
 
-    // Safely upgrade customer -> artisan (never touches coordinator or admin roles)
-    if (auth.user.role === "customer") {
-      await cols.users.updateOne(
-        { _id: auth.user._id, role: "customer" },
-        { $set: { role: "artisan", updatedAt: now } }
-      );
+    // Sync user record: mark registrationCompleted, sync name/phone/location, and safely upgrade customer -> artisan
+    const userUpdate: Record<string, unknown> = {
+      registrationCompleted: true,
+      location: data.location,
+      updatedAt: now,
+    };
+    if (data.contactPreferences?.phone) {
+      userUpdate.phone = data.contactPreferences.phone;
     }
+    if (
+      !auth.user.displayName ||
+      auth.user.displayName === "KaushalaSetu User"
+    ) {
+      userUpdate.displayName = data.name;
+    }
+    if (auth.user.role === "customer") {
+      userUpdate.role = "artisan";
+    }
+
+    await cols.users.updateOne({ _id: auth.user._id }, { $set: userUpdate });
 
     return apiOk(
       {

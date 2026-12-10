@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useLanguage } from "@/components/providers/language-provider";
 import { useAuth } from "@/components/providers/auth-provider";
@@ -12,9 +13,10 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { CloudinaryImageUpload } from "@/components/upload/cloudinary-image-upload";
 import { KannadaVoiceInput } from "@/components/voice/kannada-voice-input";
+import { SmartVoiceAssistant } from "@/components/voice/smart-voice-assistant";
 import { LanguageSelector } from "@/components/layout/language-selector";
 import { BrandLogo } from "@/components/brand/brand-logo";
-import { X } from "lucide-react";
+import { X, Clock, AlertTriangle } from "lucide-react";
 import { formatDate } from "@/lib/utils";
 
 const CRAFT_SLUGS = [
@@ -59,11 +61,24 @@ interface OrderItem {
   expectedCompletionDate?: string;
 }
 
+interface ProductItem {
+  _id: string;
+  name: string;
+  nameKn?: string;
+  craftCategory: string;
+  description: string;
+  images: string[];
+  materialDetails?: string;
+  priceNote?: string;
+}
+
 export default function ArtisanDashboardPage() {
   const { t, locale } = useLanguage();
   const { appUser, loading, getIdToken, refreshProfile } = useAuth();
+  const router = useRouter();
 
   const [artisanId, setArtisanId] = useState<string>("");
+  const [approvalStatus, setApprovalStatus] = useState<"pending" | "approved" | "rejected">("pending");
   const [name, setName] = useState("");
   const [nameKn, setNameKn] = useState("");
   const [profilePhoto, setProfilePhoto] = useState("");
@@ -86,10 +101,20 @@ export default function ArtisanDashboardPage() {
 
   const [enquiries, setEnquiries] = useState<EnquiryItem[]>([]);
   const [orders, setOrders] = useState<OrderItem[]>([]);
+  const [products, setProducts] = useState<ProductItem[]>([]);
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
   const [voiceNote, setVoiceNote] = useState("");
   const [saveMsg, setSaveMsg] = useState("");
   const [saving, setSaving] = useState(false);
+
+  // New Product form state
+  const [prodName, setProdName] = useState("");
+  const [prodNameKn, setProdNameKn] = useState("");
+  const [prodCategory, setProdCategory] = useState("goldsmith");
+  const [prodDesc, setProdDesc] = useState("");
+  const [prodMaterial, setProdMaterial] = useState("");
+  const [prodPriceNote, setProdPriceNote] = useState("");
+  const [prodImages, setProdImages] = useState<string[]>([]);
 
   // New Order form state
   const [orderCustomerName, setOrderCustomerName] = useState("");
@@ -104,7 +129,7 @@ export default function ArtisanDashboardPage() {
     const token = await getIdToken();
     if (!token) return;
 
-    const [aRes, eRes, oRes] = await Promise.all([
+    const [aRes, eRes, oRes, pRes] = await Promise.all([
       fetch("/api/artisans?mine=true", {
         headers: { Authorization: `Bearer ${token}` },
       }).then((r) => r.json()),
@@ -114,11 +139,15 @@ export default function ArtisanDashboardPage() {
       fetch("/api/orders", {
         headers: { Authorization: `Bearer ${token}` },
       }).then((r) => r.json()),
+      fetch("/api/products?mine=true", {
+        headers: { Authorization: `Bearer ${token}` },
+      }).then((r) => r.json()),
     ]);
 
     if (aRes?.ok && aRes.data?.artisans?.[0]) {
       const a = aRes.data.artisans[0];
       setArtisanId(a._id);
+      setApprovalStatus(a.approvalStatus || "pending");
       setName(a.name || "");
       setNameKn(a.nameKn || "");
       setProfilePhoto(a.profilePhoto || "");
@@ -133,11 +162,16 @@ export default function ArtisanDashboardPage() {
       setAvailability(a.availability || "available");
       setVisibility(a.visibility || "public");
       setPortfolioPhotos(a.portfolioPhotos || []);
+    } else if (appUser?.role === "artisan") {
+      // Incomplete artisan onboarding -> redirect to continue registration
+      router.replace("/register/artisan");
+      return;
     }
 
     if (eRes?.ok) setEnquiries(eRes.data.enquiries || []);
     if (oRes?.ok) setOrders(oRes.data.orders || []);
-  }, [getIdToken]);
+    if (pRes?.ok) setProducts(pRes.data.products || []);
+  }, [getIdToken, appUser?.role, router]);
 
   useEffect(() => {
     if (!appUser) return;
@@ -281,6 +315,48 @@ export default function ArtisanDashboardPage() {
     loadData();
   };
 
+  const handleCreateProduct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const token = await getIdToken();
+    if (!token) return;
+    const res = await fetch("/api/products", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        name: prodName,
+        nameKn: prodNameKn || undefined,
+        craftCategory: prodCategory,
+        description: prodDesc,
+        images: prodImages,
+        materialDetails: prodMaterial || undefined,
+        priceNote: prodPriceNote || undefined,
+        isCustomisable: true,
+      }),
+    });
+    if (res.ok) {
+      setProdName("");
+      setProdNameKn("");
+      setProdDesc("");
+      setProdMaterial("");
+      setProdPriceNote("");
+      setProdImages([]);
+      loadData();
+    }
+  };
+
+  const handleDeleteProduct = async (id: string) => {
+    const token = await getIdToken();
+    if (!token) return;
+    await fetch(`/api/products/${id}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    loadData();
+  };
+
   if (loading) {
     return <div className="p-12 text-center">{t.common.loading}</div>;
   }
@@ -315,6 +391,26 @@ export default function ArtisanDashboardPage() {
           </Link>
         </div>
       </div>
+
+      {/* Application Approval Status Banner */}
+      {artisanId && approvalStatus === "pending" && (
+        <div className="flex items-start gap-3 rounded-lg border border-[#a98445]/50 bg-[#f2ead8] p-4 text-sm text-[#7a5d27]">
+          <Clock className="h-5 w-5 shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="space-y-1">
+            <p className="font-bold">{t.auth.pendingApprovalTitle}</p>
+            <p>{t.auth.pendingApprovalDesc}</p>
+          </div>
+        </div>
+      )}
+      {artisanId && approvalStatus === "rejected" && (
+        <div className="flex items-start gap-3 rounded-lg border border-[#a82c24]/40 bg-[#fbeae9] p-4 text-sm text-[#8a231c]">
+          <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="space-y-1">
+            <p className="font-bold">{t.auth.rejectedApprovalTitle}</p>
+            <p>{t.auth.rejectedApprovalDesc}</p>
+          </div>
+        </div>
+      )}
 
       {/* Kannada Voice Quick-Note */}
       <Card>
@@ -572,6 +668,7 @@ export default function ArtisanDashboardPage() {
                 />
                 <CloudinaryImageUpload
                   folder="portfolios"
+                  multiple
                   onUploaded={(url) => {
                     setPortfolioPhotos((prev) => [
                       ...prev,
@@ -593,6 +690,143 @@ export default function ArtisanDashboardPage() {
           </form>
         </CardContent>
       </Card>
+
+      {/* Product Catalogue Management */}
+      {artisanId && (
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              {locale === "en" ? "Product Catalogue" : "ಉತ್ಪನ್ನಗಳ ಸೂಚಿ (Product Catalogue)"}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            <form
+              onSubmit={handleCreateProduct}
+              className="space-y-3 rounded-lg border border-[#dcd4c4] bg-[#f5f1e8] p-4"
+            >
+              <p className="text-sm font-bold">
+                {locale === "en"
+                  ? "Smart Product Creation (Speak or Type + Upload Photos)"
+                  : "ಸ್ಮಾರ್ಟ್ ಉತ್ಪನ್ನ ರಚನೆ (ಮಾತನಾಡಿ ಅಥವಾ ಟೈಪ್ ಮಾಡಿ + ಚಿತ್ರ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ)"}
+              </p>
+              <SmartVoiceAssistant
+                title={
+                  locale === "en"
+                    ? "Describe Your Product by Voice"
+                    : "ನಿಮ್ಮ ಉತ್ಪನ್ನದ ಬಗ್ಗೆ ಮಾತನಾಡಿ"
+                }
+                onExtract={(extracted) => {
+                  if (extracted.productName && !prodName) {
+                    setProdName(extracted.productName);
+                  }
+                  if (extracted.craftCategory) {
+                    setProdCategory(extracted.craftCategory);
+                  }
+                  if (extracted.materials) {
+                    setProdMaterial(extracted.materials);
+                  }
+                  if (extracted.description) {
+                    setProdDesc(extracted.description);
+                  }
+                }}
+              />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Input
+                  required
+                  placeholder={locale === "en" ? "Product Name *" : "ಉತ್ಪನ್ನದ ಹೆಸರು *"}
+                  value={prodName}
+                  onChange={(e) => setProdName(e.target.value)}
+                />
+                <Input
+                  placeholder={locale === "en" ? "Kannada Name" : "ಕನ್ನಡ ಹೆಸರು"}
+                  value={prodNameKn}
+                  onChange={(e) => setProdNameKn(e.target.value)}
+                />
+                <Select
+                  value={prodCategory}
+                  onChange={(e) => setProdCategory(e.target.value)}
+                >
+                  <option value="goldsmith">{t.crafts.goldsmith}</option>
+                  <option value="carpentry">{t.crafts.carpentry}</option>
+                  <option value="blacksmith">{t.crafts.blacksmith}</option>
+                  <option value="stone-sculpture">{t.crafts.stoneSculpture}</option>
+                  <option value="other-traditional">{t.crafts.otherTraditional}</option>
+                </Select>
+                <Input
+                  placeholder={locale === "en" ? "Material (e.g. 22k Gold / Silver)" : "ಲೋಹ / ವಸ್ತು (ಉದಾ: 22k ಚಿನ್ನ / ಬೆಳ್ಳಿ)"}
+                  value={prodMaterial}
+                  onChange={(e) => setProdMaterial(e.target.value)}
+                />
+              </div>
+              <Textarea
+                required
+                rows={2}
+                placeholder={locale === "en" ? "Product description *" : "ಉತ್ಪನ್ನದ ವಿವರಣೆ *"}
+                value={prodDesc}
+                onChange={(e) => setProdDesc(e.target.value)}
+              />
+              <Input
+                placeholder={locale === "en" ? "Optional price/making note" : "ಬೆಲೆ / ಮಜೂರಿ ಸೂಚನೆ (ಐಚ್ಛಿಕ)"}
+                value={prodPriceNote}
+                onChange={(e) => setProdPriceNote(e.target.value)}
+              />
+              <div className="space-y-2">
+                {prodImages.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {prodImages.map((u, idx) => (
+                      <div key={idx} className="relative">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={u} alt="" className="h-16 w-16 rounded-sm object-cover border border-[#dcd4c4]" />
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <CloudinaryImageUpload
+                  folder="products"
+                  multiple
+                  onUploaded={(url) => setProdImages((prev) => [...prev, url])}
+                />
+              </div>
+              <Button type="submit" size="sm">
+                {t.common.save}
+              </Button>
+            </form>
+
+            {products.length > 0 && (
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {products.map((prod) => (
+                  <div
+                    key={prod._id}
+                    className="rounded-md border border-[#dcd4c4] bg-[#fcfaf5] p-3.5 space-y-2"
+                  >
+                    {prod.images[0] && (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={prod.images[0]}
+                        alt={prod.name}
+                        className="h-36 w-full rounded-sm object-cover border border-[#dcd4c4]"
+                      />
+                    )}
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="font-semibold text-sm">
+                        {locale !== "en" && prod.nameKn ? prod.nameKn : prod.name}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteProduct(prod._id)}
+                        className="text-xs text-[#a82c24] hover:underline cursor-pointer"
+                      >
+                        {t.common.delete}
+                      </button>
+                    </div>
+                    <p className="text-xs text-[#77746d]">{prod.description}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Enquiries & Orders */}
       <div className="grid gap-6 lg:grid-cols-2">
@@ -688,7 +922,7 @@ export default function ArtisanDashboardPage() {
           <CardContent className="space-y-4">
             <p className="text-xs text-[#546070]">{t.orders.noPaymentNotice}</p>
 
-            {artisanId && (
+            {artisanId && approvalStatus === "approved" ? (
               <form
                 onSubmit={handleCreateOrder}
                 className="space-y-2.5 rounded-lg border border-[#e2d8c8] bg-[#faf7f2] p-3.5"
@@ -738,7 +972,11 @@ export default function ArtisanDashboardPage() {
                   {t.orders.createOrder}
                 </Button>
               </form>
-            )}
+            ) : artisanId ? (
+              <p className="rounded-md border border-[#a98445]/40 bg-[#f2ead8] p-3 text-xs text-[#7a5d27]">
+                {t.auth.pendingApprovalDesc}
+              </p>
+            ) : null}
 
             {orders.length === 0 ? (
               <p className="text-sm text-[#546070]">{t.orders.noOrders}</p>
