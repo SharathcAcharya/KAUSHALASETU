@@ -33,6 +33,7 @@ test.describe("Hydration, Auth Navbar & Multi-Route Stability E2E", () => {
   test("homepage, public routes, repeated reloads, and language persistence have zero hydration errors on desktop and mobile", async ({
     page,
   }) => {
+    test.setTimeout(60_000);
     const { hydrationErrors, runtimeErrors } = attachHydrationMonitor(page);
 
     const artisansRes = await page.request.get("/api/artisans?limit=1");

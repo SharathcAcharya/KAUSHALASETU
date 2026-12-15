@@ -164,11 +164,12 @@ export default function HomePage() {
                   alt={t.meta.tagline}
                   fill
                   priority
+                  fetchPriority="high"
                   sizes="(max-width: 1024px) 100vw, 520px"
                   className="object-cover"
                 />
                 <div className="absolute bottom-3 left-3 rounded-sm border border-[#dcd4c4]/40 bg-[#fcfaf5]/95 p-2 shadow-xs">
-                  <BrandLogo variant="compact" priority />
+                  <BrandLogo variant="compact" />
                 </div>
               </div>
             </div>

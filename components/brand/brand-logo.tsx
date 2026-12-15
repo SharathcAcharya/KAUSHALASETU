@@ -30,6 +30,7 @@ export function BrandLogo({
           alt="KaushalaSetu — Digital Heritage and Business Empowerment for Traditional Artisans"
           width={1536}
           height={1024}
+          sizes="(max-width: 640px) 340px, 420px"
           priority={priority}
           className="h-auto w-full max-w-[340px] sm:max-w-[420px] object-contain"
         />
@@ -50,6 +51,7 @@ export function BrandLogo({
           alt={t.meta.siteName}
           width={512}
           height={512}
+          sizes="44px"
           priority={priority}
           className="h-full w-full object-contain"
         />
@@ -66,6 +68,7 @@ export function BrandLogo({
           alt={t.meta.siteName}
           width={512}
           height={512}
+          sizes="(max-width: 640px) 40px, 44px"
           priority={priority}
           className="h-full w-full object-contain"
         />

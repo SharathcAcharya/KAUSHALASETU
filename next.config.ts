@@ -4,6 +4,7 @@ const nextConfig: NextConfig = {
   /* config options here */
   serverExternalPackages: ["firebase-admin", "mongodb", "cloudinary"],
   images: {
+    formats: ["image/avif", "image/webp"],
     remotePatterns: [
       {
         protocol: "https",

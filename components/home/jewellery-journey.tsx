@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -12,8 +13,12 @@ import {
 } from "lucide-react";
 import { useLanguage } from "@/components/providers/language-provider";
 import { Button } from "@/components/ui/button";
-import { ImageLightbox } from "@/components/ui/image-lightbox";
 import { cn } from "@/lib/utils";
+
+const ImageLightbox = dynamic(
+  () => import("@/components/ui/image-lightbox").then((m) => m.ImageLightbox),
+  { ssr: false }
+);
 
 const GOLDSMITH_IMAGES = [
   "/journey/goldsmith/stage-01.jpg",
@@ -29,8 +34,28 @@ export function JewelleryJourney() {
   const [activeStage, setActiveStage] = useState(0);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [nearViewport, setNearViewport] = useState(false);
 
   const stages = t.journey.stages;
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      queueMicrotask(() => setNearViewport(true));
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setNearViewport(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "0px" }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -140,6 +165,9 @@ export function JewelleryJourney() {
             <div className="relative aspect-[4/3] w-full overflow-hidden rounded-md border border-[#a98445]/35 bg-[#141514]">
               {GOLDSMITH_IMAGES.map((src, idx) => {
                 const isActive = idx === activeStage;
+                const shouldMount =
+                  isActive || (nearViewport && Math.abs(idx - activeStage) <= 1);
+                if (!shouldMount) return null;
                 return (
                   <div
                     key={src}
@@ -155,12 +183,13 @@ export function JewelleryJourney() {
                       src={src}
                       alt={`${stages[idx]?.label || "Goldsmith"} — ${stages[idx]?.headline || ""}`}
                       fill
+                      loading="lazy"
+                      decoding="async"
                       sizes="(max-width: 1024px) 100vw, 50vw"
                       className={cn(
                         "object-cover transition-transform duration-[6000ms] ease-out",
                         isActive && !reducedMotion ? "scale-105" : "scale-100"
                       )}
-                      priority={idx === 0}
                     />
                   </div>
                 );
@@ -278,12 +307,14 @@ export function JewelleryJourney() {
         </div>
       </div>
 
-      <ImageLightbox
-        images={lightboxImages}
-        initialIndex={activeStage}
-        open={lightboxOpen}
-        onClose={() => setLightboxOpen(false)}
-      />
+      {lightboxOpen && (
+        <ImageLightbox
+          images={lightboxImages}
+          initialIndex={activeStage}
+          open={lightboxOpen}
+          onClose={() => setLightboxOpen(false)}
+        />
+      )}
     </section>
   );
 }

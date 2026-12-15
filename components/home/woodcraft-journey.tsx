@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -13,8 +14,12 @@ import {
 } from "lucide-react";
 import { useLanguage } from "@/components/providers/language-provider";
 import { Button } from "@/components/ui/button";
-import { ImageLightbox } from "@/components/ui/image-lightbox";
 import { cn } from "@/lib/utils";
+
+const ImageLightbox = dynamic(
+  () => import("@/components/ui/image-lightbox").then((m) => m.ImageLightbox),
+  { ssr: false }
+);
 
 const WOODCRAFT_IMAGES = [
   "/journey/woodcraft/stage-01.jpg",
@@ -31,8 +36,28 @@ export function WoodcraftJourney() {
   const [showDrawing, setShowDrawing] = useState(true);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [nearViewport, setNearViewport] = useState(false);
 
   const stages = t.woodcraft.stages;
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      queueMicrotask(() => setNearViewport(true));
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setNearViewport(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "0px" }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -147,6 +172,9 @@ export function WoodcraftJourney() {
             <div className="relative aspect-[4/3] w-full overflow-hidden rounded-md border border-[#dcd4c4] bg-[#ece6da]">
               {stages.map((st, idx) => {
                 const isActive = idx === activeStage;
+                const shouldMount =
+                  isActive || (nearViewport && Math.abs(idx - activeStage) <= 1);
+                if (!shouldMount) return null;
                 const src = getStageSrc(idx);
                 return (
                   <div
@@ -163,6 +191,8 @@ export function WoodcraftJourney() {
                       src={src}
                       alt={`${st.label} — ${st.headline}`}
                       fill
+                      loading="lazy"
+                      decoding="async"
                       sizes="(max-width: 1024px) 100vw, 50vw"
                       className={cn(
                         "object-cover transition-transform duration-[6000ms] ease-out",
@@ -308,12 +338,14 @@ export function WoodcraftJourney() {
         </div>
       </div>
 
-      <ImageLightbox
-        images={lightboxImages}
-        initialIndex={activeStage}
-        open={lightboxOpen}
-        onClose={() => setLightboxOpen(false)}
-      />
+      {lightboxOpen && (
+        <ImageLightbox
+          images={lightboxImages}
+          initialIndex={activeStage}
+          open={lightboxOpen}
+          onClose={() => setLightboxOpen(false)}
+        />
+      )}
     </section>
   );
 }
