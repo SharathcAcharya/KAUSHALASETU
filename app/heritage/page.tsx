@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   Search,
   ShieldAlert,
@@ -9,6 +10,8 @@ import {
   Plus,
   Lock,
   BookOpen,
+  X,
+  Clock,
 } from "lucide-react";
 import { useLanguage } from "@/components/providers/language-provider";
 import { useAuth } from "@/components/providers/auth-provider";
@@ -36,15 +39,22 @@ interface HeritageItem {
   visibility: "private" | "public";
   approvalStatus: "draft" | "pending_review" | "approved";
   containsSensitiveInfo: boolean;
+  adminFeedback?: string;
   isSample?: boolean;
 }
 
-export default function HeritageVaultPage() {
+function HeritageVaultContent() {
   const { t, locale } = useLanguage();
   const { appUser, getIdToken } = useAuth();
+  const searchParams = useSearchParams();
+
+  const [scope, setScope] = useState<"public" | "manage">(
+    searchParams.get("scope") === "manage" ? "manage" : "public"
+  );
   const [designs, setDesigns] = useState<HeritageItem[]>([]);
-  const [q, setQ] = useState("");
-  const [category, setCategory] = useState("");
+  const [q, setQ] = useState(searchParams.get("q") || "");
+  const [category, setCategory] = useState(searchParams.get("category") || "");
+  const [activeTag, setActiveTag] = useState(searchParams.get("tag") || "");
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
 
@@ -58,22 +68,33 @@ export default function HeritageVaultPage() {
   const [notebookReference, setNotebookReference] = useState("");
   const [materialsOrDetails, setMaterialsOrDetails] = useState("");
   const [tagsInput, setTagsInput] = useState("");
-  const [photoUrl, setPhotoUrl] = useState("");
+  const [photos, setPhotos] = useState<{ url: string; caption?: string }[]>([]);
   const [containsSensitiveInfo, setContainsSensitiveInfo] = useState(true);
   const [redactionNotes, setRedactionNotes] = useState("");
+  const [submitForReview, setSubmitForReview] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formMsg, setFormMsg] = useState("");
 
-  const canCreate =
-    appUser && ["artisan", "coordinator", "admin"].includes(appUser.role);
+  const canCreate = Boolean(
+    appUser && ["artisan", "coordinator", "admin"].includes(appUser.role)
+  );
 
-  const loadDesigns = async () => {
+  const loadDesigns = useCallback(async () => {
     setLoading(true);
     try {
       const sp = new URLSearchParams();
       if (q.trim()) sp.set("q", q.trim());
       if (category) sp.set("category", category);
-      const res = await fetch(`/api/heritage?${sp.toString()}`);
+      if (activeTag) sp.set("tag", activeTag);
+
+      let headers: Record<string, string> = {};
+      if (scope === "manage" && canCreate) {
+        sp.set("scope", "manage");
+        const token = await getIdToken();
+        if (token) headers = { Authorization: `Bearer ${token}` };
+      }
+
+      const res = await fetch(`/api/heritage?${sp.toString()}`, { headers });
       const json = await res.json();
       if (json.ok && Array.isArray(json.data?.designs)) {
         setDesigns(json.data.designs);
@@ -81,28 +102,13 @@ export default function HeritageVaultPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [q, category, activeTag, scope, canCreate, getIdToken]);
 
   useEffect(() => {
-    let active = true;
-    const sp = new URLSearchParams();
-    if (q.trim()) sp.set("q", q.trim());
-    if (category) sp.set("category", category);
-    fetch(`/api/heritage?${sp.toString()}`)
-      .then((r) => r.json())
-      .then((json) => {
-        if (active && json.ok && Array.isArray(json.data?.designs)) {
-          setDesigns(json.data.designs);
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [category]);
+    queueMicrotask(() => {
+      void loadDesigns();
+    });
+  }, [loadDesigns]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -134,10 +140,11 @@ export default function HeritageVaultPage() {
             .split(",")
             .map((s) => s.trim())
             .filter(Boolean),
-          photos: photoUrl ? [{ url: photoUrl }] : [],
+          photos,
           visibility: "private",
           containsSensitiveInfo,
           redactionNotes: redactionNotes || undefined,
+          submitForReview: !containsSensitiveInfo && submitForReview,
         }),
       });
       const json = await res.json();
@@ -148,9 +155,16 @@ export default function HeritageVaultPage() {
         setTitle("");
         setTitleKn("");
         setDescription("");
-        setPhotoUrl("");
+        setApproximateYear("");
+        setNotebookReference("");
+        setMaterialsOrDetails("");
+        setTagsInput("");
+        setRedactionNotes("");
+        setPhotos([]);
+        setContainsSensitiveInfo(true);
+        setSubmitForReview(false);
         setShowForm(false);
-        loadDesigns();
+        setScope("manage");
       }
     } finally {
       setSubmitting(false);
@@ -161,10 +175,10 @@ export default function HeritageVaultPage() {
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-1">
-          <h1 className="text-2xl sm:text-3xl font-bold text-[#1c2536]">
+          <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[#1f211f]">
             {t.heritage.title}
           </h1>
-          <p className="text-sm sm:text-base text-[#546070]">
+          <p className="text-sm sm:text-base text-[#77746d]">
             {t.heritage.subtitle}
           </p>
         </div>
@@ -177,8 +191,32 @@ export default function HeritageVaultPage() {
         )}
       </div>
 
+      {/* Vault Scope Tabs for Artisan / Coordinator / Admin */}
+      {canCreate && (
+        <div className="flex flex-wrap gap-2 border-b border-[#dcd4c4] pb-3">
+          <Button
+            type="button"
+            size="sm"
+            variant={scope === "public" ? "navy" : "outline"}
+            onClick={() => setScope("public")}
+          >
+            <ShieldCheck className="h-4 w-4" />
+            {t.heritage.publicVaultTab}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={scope === "manage" ? "navy" : "outline"}
+            onClick={() => setScope("manage")}
+          >
+            <Lock className="h-4 w-4" />
+            {t.heritage.myRecordsTab}
+          </Button>
+        </div>
+      )}
+
       {/* Privacy Notice Banner */}
-      <div className="flex items-start gap-3 rounded-xl border border-[#b88428]/40 bg-[#f5ebd6]/70 p-4 text-sm text-[#7a5410]">
+      <div className="flex items-start gap-3 rounded-xl border border-[#a98445]/45 bg-[#f2ead8]/70 p-4 text-sm text-[#7a5d27]">
         <ShieldAlert className="h-5 w-5 shrink-0 mt-0.5" />
         <div>
           <p className="font-bold">{t.heritage.privacyWarningTitle}</p>
@@ -188,7 +226,7 @@ export default function HeritageVaultPage() {
 
       {/* Add Heritage Form */}
       {showForm && canCreate && (
-        <Card className="border-[#9e4f28]/30">
+        <Card className="border-[#a65e45]/35">
           <CardHeader>
             <CardTitle>{t.heritage.addDesign}</CardTitle>
           </CardHeader>
@@ -215,29 +253,32 @@ export default function HeritageVaultPage() {
               />
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-sm font-medium">
+                  <label htmlFor="her-title" className="mb-1 block text-sm font-medium">
                     {t.heritage.designTitle} *
                   </label>
                   <Input
+                    id="her-title"
                     required
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-sm font-medium">
+                  <label htmlFor="her-title-kn" className="mb-1 block text-sm font-medium">
                     {t.heritage.designTitle} (ಕನ್ನಡ)
                   </label>
                   <Input
+                    id="her-title-kn"
                     value={titleKn}
                     onChange={(e) => setTitleKn(e.target.value)}
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-sm font-medium">
+                  <label htmlFor="her-category" className="mb-1 block text-sm font-medium">
                     {t.heritage.craftCategory} *
                   </label>
                   <Select
+                    id="her-category"
                     value={craftCategory}
                     onChange={(e) => setCraftCategory(e.target.value)}
                   >
@@ -249,29 +290,32 @@ export default function HeritageVaultPage() {
                   </Select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-sm font-medium">
+                  <label htmlFor="her-attr" className="mb-1 block text-sm font-medium">
                     {t.heritage.attribution} *
                   </label>
                   <Input
+                    id="her-attr"
                     required
                     value={attribution}
                     onChange={(e) => setAttribution(e.target.value)}
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-sm font-medium">
+                  <label htmlFor="her-year" className="mb-1 block text-sm font-medium">
                     {t.heritage.approximateYear}
                   </label>
                   <Input
+                    id="her-year"
                     value={approximateYear}
                     onChange={(e) => setApproximateYear(e.target.value)}
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-sm font-medium">
+                  <label htmlFor="her-ref" className="mb-1 block text-sm font-medium">
                     {t.heritage.notebookRef}
                   </label>
                   <Input
+                    id="her-ref"
                     value={notebookReference}
                     onChange={(e) => setNotebookReference(e.target.value)}
                   />
@@ -279,10 +323,11 @@ export default function HeritageVaultPage() {
               </div>
 
               <div>
-                <label className="mb-1 block text-sm font-medium">
+                <label htmlFor="her-desc" className="mb-1 block text-sm font-medium">
                   {t.heritage.description} *
                 </label>
                 <Textarea
+                  id="her-desc"
                   required
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
@@ -291,22 +336,24 @@ export default function HeritageVaultPage() {
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-sm font-medium">
+                  <label htmlFor="her-mat" className="mb-1 block text-sm font-medium">
                     {t.heritage.materialsDetails}
                   </label>
                   <Input
+                    id="her-mat"
                     value={materialsOrDetails}
                     onChange={(e) => setMaterialsOrDetails(e.target.value)}
                   />
-                  <p className="mt-1 text-xs text-[#546070]">
+                  <p className="mt-1 text-xs text-[#77746d]">
                     {t.heritage.materialsHelp}
                   </p>
                 </div>
                 <div>
-                  <label className="mb-1 block text-sm font-medium">
+                  <label htmlFor="her-tags" className="mb-1 block text-sm font-medium">
                     {t.heritage.tagsLabel}
                   </label>
                   <Input
+                    id="her-tags"
                     value={tagsInput}
                     onChange={(e) => setTagsInput(e.target.value)}
                     placeholder="goldsmith, karavali, sketch"
@@ -314,28 +361,78 @@ export default function HeritageVaultPage() {
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <label className="block text-sm font-medium">
-                  {t.common.uploadImage}
-                </label>
-                <CloudinaryImageUpload
-                  folder="heritage"
-                  currentUrl={photoUrl}
-                  onUploaded={setPhotoUrl}
-                  onClear={() => setPhotoUrl("")}
-                />
+              {/* Multi-Photo Upload */}
+              <div className="space-y-2 rounded-lg border border-[#dcd4c4] bg-[#f5f1e8] p-4">
+                <span className="block text-sm font-medium">
+                  {t.common.uploadImage} ({photos.length}/12)
+                </span>
+                <p className="text-xs text-[#77746d]">{t.heritage.photosLimitHelp}</p>
+                {photos.length > 0 && (
+                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                    {photos.map((p, idx) => (
+                      <div
+                        key={idx}
+                        className="relative overflow-hidden rounded-sm border border-[#dcd4c4]"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={p.url}
+                          alt={`${title || "Heritage"} ${idx + 1}`}
+                          className="h-24 w-full object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPhotos((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-[#a82c24] text-white cursor-pointer"
+                          aria-label={t.common.removeImage}
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {photos.length < 12 && (
+                  <CloudinaryImageUpload
+                    folder="heritage"
+                    multiple
+                    onUploaded={(url) =>
+                      setPhotos((prev) =>
+                        prev.length < 12 ? [...prev, { url }] : prev
+                      )
+                    }
+                  />
+                )}
               </div>
 
-              <div className="rounded-lg border border-[#e2d8c8] bg-[#faf7f2] p-3.5 space-y-2">
+              <div className="rounded-lg border border-[#dcd4c4] bg-[#f5f1e8] p-3.5 space-y-2.5">
                 <label className="flex items-start gap-2.5 text-sm font-medium cursor-pointer">
                   <input
                     type="checkbox"
                     checked={containsSensitiveInfo}
-                    onChange={(e) => setContainsSensitiveInfo(e.target.checked)}
-                    className="mt-1 h-4 w-4 accent-[#9e4f28]"
+                    onChange={(e) => {
+                      setContainsSensitiveInfo(e.target.checked);
+                      if (e.target.checked) setSubmitForReview(false);
+                    }}
+                    className="mt-1 h-4 w-4 accent-[#a65e45]"
                   />
                   <span>{t.heritage.containsSensitiveLabel}</span>
                 </label>
+
+                {!containsSensitiveInfo && (
+                  <label className="flex items-start gap-2.5 text-sm font-medium cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={submitForReview}
+                      onChange={(e) => setSubmitForReview(e.target.checked)}
+                      className="mt-1 h-4 w-4 accent-[#2c6848]"
+                    />
+                    <span>{t.heritage.submitForReview}</span>
+                  </label>
+                )}
+
                 <Input
                   value={redactionNotes}
                   onChange={(e) => setRedactionNotes(e.target.value)}
@@ -344,7 +441,7 @@ export default function HeritageVaultPage() {
               </div>
 
               {formMsg && (
-                <p className="text-sm font-medium text-[#9e4f28]">{formMsg}</p>
+                <p className="text-sm font-medium text-[#a65e45]">{formMsg}</p>
               )}
 
               <div className="flex gap-2">
@@ -368,12 +465,12 @@ export default function HeritageVaultPage() {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          loadDesigns();
+          void loadDesigns();
         }}
-        className="flex flex-col sm:flex-row gap-3 rounded-xl border border-[#e2d8c8] bg-white p-4"
+        className="flex flex-col sm:flex-row gap-3 rounded-xl border border-[#dcd4c4] bg-[#fcfaf5] p-4"
       >
         <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#546070]" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#77746d]" />
           <Input
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -395,13 +492,22 @@ export default function HeritageVaultPage() {
           <option value="stone-sculpture">{t.crafts.stoneSculpture}</option>
           <option value="other-traditional">{t.crafts.otherTraditional}</option>
         </Select>
+        {activeTag && (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setActiveTag("")}
+          >
+            #{activeTag} <X className="h-3.5 w-3.5" />
+          </Button>
+        )}
         <Button type="submit">{t.common.search}</Button>
       </form>
 
       {loading ? (
-        <p className="py-12 text-center text-[#546070]">{t.common.loading}</p>
+        <p className="py-12 text-center text-[#77746d]">{t.common.loading}</p>
       ) : designs.length === 0 ? (
-        <div className="rounded-xl border border-[#e2d8c8] bg-white p-10 text-center text-[#546070]">
+        <div className="rounded-xl border border-[#dcd4c4] bg-[#fcfaf5] p-10 text-center text-[#77746d]">
           {t.heritage.noDesigns}
         </div>
       ) : (
@@ -410,26 +516,26 @@ export default function HeritageVaultPage() {
             const titleText =
               locale !== "en" && d.titleKn ? d.titleKn : d.title;
             return (
-              <Link key={d._id} href={`/heritage/${d._id}`}>
-                <Card className="h-full overflow-hidden transition-shadow hover:shadow-md">
+              <Card key={d._id} className="h-full overflow-hidden flex flex-col justify-between">
+                <Link href={`/heritage/${d._id}`} className="block group">
                   {d.photos?.[0]?.url ? (
                     /* eslint-disable-next-line @next/next/no-img-element */
                     <img
                       src={d.photos[0].url}
                       alt={titleText}
-                      className="h-44 w-full object-cover border-b border-[#e2d8c8]"
+                      className="h-44 w-full object-cover border-b border-[#dcd4c4]"
                     />
                   ) : (
-                    <div className="flex h-36 items-center justify-center bg-[#f2ece1] border-b border-[#e2d8c8] text-[#9e4f28]/60">
+                    <div className="flex h-36 items-center justify-center bg-[#f2ead8] border-b border-[#dcd4c4] text-[#a65e45]/60">
                       <BookOpen className="h-10 w-10" />
                     </div>
                   )}
                   <CardHeader className="pb-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-semibold text-[#9e4f28]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-semibold text-[#a65e45]">
                         {d.designCode}
                       </span>
-                      <div className="flex gap-1.5">
+                      <div className="flex flex-wrap gap-1.5">
                         {d.visibility === "private" ? (
                           <Badge variant="default">
                             <Lock className="h-3 w-3" />
@@ -441,29 +547,65 @@ export default function HeritageVaultPage() {
                             {t.common.publicBadge}
                           </Badge>
                         )}
+                        {d.approvalStatus === "draft" && (
+                          <Badge variant="warning">{t.heritage.draftBadge}</Badge>
+                        )}
+                        {d.approvalStatus === "pending_review" && (
+                          <Badge variant="accent">
+                            <Clock className="h-3 w-3" />
+                            {t.heritage.pendingReviewBadge}
+                          </Badge>
+                        )}
                         {d.isSample && (
                           <Badge variant="accent">{t.common.sampleBadge}</Badge>
                         )}
                       </div>
                     </div>
-                    <CardTitle className="mt-1.5 text-base sm:text-lg">
+                    <CardTitle className="mt-1.5 text-base sm:text-lg group-hover:text-[#a65e45]">
                       {titleText}
                     </CardTitle>
                   </CardHeader>
-                  <CardContent className="space-y-2">
-                    <p className="text-sm text-[#546070] line-clamp-3">
-                      {d.description}
+                </Link>
+                <CardContent className="space-y-2">
+                  <p className="text-sm text-[#77746d] line-clamp-3">
+                    {d.description}
+                  </p>
+                  <p className="text-xs font-medium text-[#1f211f]">
+                    {d.attribution}
+                  </p>
+                  {d.adminFeedback && (
+                    <p className="rounded-sm bg-[#fbf1dc] px-2.5 py-1.5 text-xs text-[#7d4e10]">
+                      {t.heritage.adminFeedbackLabel}: {d.adminFeedback}
                     </p>
-                    <p className="text-xs font-medium text-[#1c2536]">
-                      {d.attribution}
-                    </p>
-                  </CardContent>
-                </Card>
-              </Link>
+                  )}
+                  {d.tags && d.tags.length > 0 && (
+                    <div className="flex flex-wrap gap-1 pt-1">
+                      {d.tags.slice(0, 4).map((tg) => (
+                        <button
+                          key={tg}
+                          type="button"
+                          onClick={() => setActiveTag(tg)}
+                          className="rounded-sm border border-[#dcd4c4] bg-[#f5f1e8] px-2 py-0.5 text-[11px] text-[#77746d] hover:border-[#a65e45] cursor-pointer"
+                        >
+                          #{tg}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
             );
           })}
         </div>
       )}
     </div>
+  );
+}
+
+export default function HeritageVaultPage() {
+  return (
+    <Suspense fallback={<div className="p-12 text-center">...</div>}>
+      <HeritageVaultContent />
+    </Suspense>
   );
 }

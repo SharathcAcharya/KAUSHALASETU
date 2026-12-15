@@ -45,6 +45,17 @@ export default function CustomerDashboardPage() {
   const { appUser, loading, getIdToken, refreshProfile } = useAuth();
   const [enquiries, setEnquiries] = useState<EnquiryRow[]>([]);
   const [orders, setOrders] = useState<OrderRow[]>([]);
+  const [notifications, setNotifications] = useState<
+    {
+      _id: string;
+      titleKn: string;
+      titleEn: string;
+      messageKn: string;
+      messageEn: string;
+      isRead: boolean;
+      createdAt: string;
+    }[]
+  >([]);
   const [savedArtisans, setSavedArtisans] = useState<SavedArtisanInfo[]>([]);
   const [editName, setEditName] = useState(appUser?.displayName || "");
   const [editPhone, setEditPhone] = useState(appUser?.phone || "");
@@ -56,6 +67,12 @@ export default function CustomerDashboardPage() {
 
   useEffect(() => {
     if (!appUser) return;
+    queueMicrotask(() => {
+      setEditName(appUser.displayName || "");
+      setEditPhone(appUser.phone || "");
+      setEditLocation(appUser.location || "");
+      setEditAccountType(appUser.accountType || "customer");
+    });
     getIdToken().then((token) => {
       if (!token) return;
       Promise.all([
@@ -65,12 +82,18 @@ export default function CustomerDashboardPage() {
         fetch("/api/orders", {
           headers: { Authorization: `Bearer ${token}` },
         }).then((r) => r.json()),
-      ]).then(([eJson, oJson]) => {
+        fetch("/api/notifications", {
+          headers: { Authorization: `Bearer ${token}` },
+        }).then((r) => r.json()),
+      ]).then(([eJson, oJson, nJson]) => {
         if (eJson?.ok && Array.isArray(eJson.data?.enquiries)) {
           setEnquiries(eJson.data.enquiries);
         }
         if (oJson?.ok && Array.isArray(oJson.data?.orders)) {
           setOrders(oJson.data.orders);
+        }
+        if (nJson?.ok && Array.isArray(nJson.data?.notifications)) {
+          setNotifications(nJson.data.notifications);
         }
       });
     });
@@ -122,9 +145,11 @@ export default function CustomerDashboardPage() {
           <Link href="/enquiries/new">
             <Button>{t.nav.newEnquiry}</Button>
           </Link>
-          <Link href="/dashboard/artisan">
-            <Button variant="outline">{t.home.artisanBannerCta}</Button>
-          </Link>
+          {appUser.role === "customer" && (
+            <Link href="/register/artisan">
+              <Button variant="outline">{t.home.artisanBannerCta}</Button>
+            </Link>
+          )}
         </div>
       </div>
 
@@ -276,9 +301,7 @@ export default function CustomerDashboardPage() {
                   }
                 >
                   <option value="customer">{t.roles.customer}</option>
-                  <option value="retailer">
-                    {locale === "en" ? "Retailer" : "ಚಿಲ್ಲರೆ ವ್ಯಾಪಾರಿ"}
-                  </option>
+                  <option value="retailer">{t.artisans.retailerBadge}</option>
                 </Select>
                 {profileMsg && (
                   <p className="text-xs font-medium text-[#a65e45]">{profileMsg}</p>
@@ -322,6 +345,33 @@ export default function CustomerDashboardPage() {
                         </Link>
                       ))}
                 </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>{t.dashboard.myNotifications}</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {notifications.length === 0 ? (
+                <p className="text-sm text-[#77746d]">{t.notifications.empty}</p>
+              ) : (
+                notifications.slice(0, 6).map((n) => (
+                  <div
+                    key={n._id}
+                    className={`rounded-md border border-[#dcd4c4] p-2.5 text-xs ${
+                      n.isRead ? "bg-[#fcfaf5]" : "bg-[#f2ead8]/70"
+                    }`}
+                  >
+                    <p className="font-semibold text-[#1f211f]">
+                      {locale === "en" ? n.titleEn : n.titleKn}
+                    </p>
+                    <p className="text-[#77746d]">
+                      {locale === "en" ? n.messageEn : n.messageKn}
+                    </p>
+                  </div>
+                ))
               )}
             </CardContent>
           </Card>

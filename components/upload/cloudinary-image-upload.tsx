@@ -107,7 +107,7 @@ export function CloudinaryImageUpload({
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={displayUrl}
-            alt="Uploaded preview"
+            alt={t.artisans.uploadedPreviewAlt}
             className="h-32 w-32 rounded-md border border-[#dcd4c4] object-cover"
           />
           {uploading && (

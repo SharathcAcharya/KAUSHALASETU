@@ -24,6 +24,8 @@ interface AssignedArtisan {
 interface EnquiryRow {
   _id: string;
   referenceCode: string;
+  artisanId: string;
+  customerId?: string;
   customerName: string;
   contactDetails: string;
   requiredService: string;
@@ -256,6 +258,40 @@ export default function CoordinatorDashboardPage() {
                     </Button>
                   </div>
                 </div>
+                {enq.status !== "cancelled" &&
+                  enq.status !== "confirmed" &&
+                  artisans.some(
+                    (a) => a._id === enq.artisanId && a.approvalStatus === "approved"
+                  ) && (
+                    <div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={async () => {
+                          const token = await getIdToken();
+                          if (!token) return;
+                          await fetch("/api/orders", {
+                            method: "POST",
+                            headers: {
+                              "Content-Type": "application/json",
+                              Authorization: `Bearer ${token}`,
+                            },
+                            body: JSON.stringify({
+                              artisanId: enq.artisanId,
+                              enquiryId: enq._id,
+                              customerId: enq.customerId || undefined,
+                              customerName: enq.customerName,
+                              workDescription: `${enq.requiredService}: ${enq.description}`.slice(0, 1800),
+                            }),
+                          });
+                          loadCoordinatorData();
+                        }}
+                      >
+                        {t.orders.createOrder} ({enq.referenceCode})
+                      </Button>
+                    </div>
+                  )}
               </div>
             ))
           )}

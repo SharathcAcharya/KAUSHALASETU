@@ -233,11 +233,22 @@ export interface TranslationDictionary {
     privateVisibility: string;
     addPortfolioPhoto: string;
     photoCaptionPlaceholder: string;
+    profilePhotoLabel: string;
+    profilePhotoAuthHint: string;
+    craftCatalogueTitle: string;
+    yearsShort: string;
+    photosShort: string;
+    retailerBadge: string;
+    onboardedBadge: string;
+    uploadedPreviewAlt: string;
   };
   heritage: {
     title: string;
     subtitle: string;
     addDesign: string;
+    editDesign: string;
+    myRecordsTab: string;
+    publicVaultTab: string;
     designId: string;
     designTitle: string;
     craftCategory: string;
@@ -254,8 +265,14 @@ export interface TranslationDictionary {
     containsSensitiveLabel: string;
     redactionNotesLabel: string;
     markRedactedSafe: string;
+    submitForReview: string;
     approveForPublic: string;
     archiveRecord: string;
+    adminFeedbackLabel: string;
+    feedbackPlaceholder: string;
+    draftBadge: string;
+    pendingReviewBadge: string;
+    photosLimitHelp: string;
     noDesigns: string;
     privateNotice: string;
   };
@@ -324,6 +341,29 @@ export interface TranslationDictionary {
     tuluExperimentalNotice: string;
     editableReviewNotice: string;
     clearText: string;
+    smartDraftTitle: string;
+    smartDraftDesc: string;
+    extractFillButton: string;
+    extractedNotice: string;
+    modeChoiceTitle: string;
+    modeVoiceTitle: string;
+    modeVoiceDesc: string;
+    modeVoiceCta: string;
+    modeManualTitle: string;
+    modeManualDesc: string;
+    modeManualCta: string;
+    micPermissionGuide: string;
+    privacyNotice: string;
+    repeatQuestion: string;
+    editTranscriptLabel: string;
+    confirmAndContinue: string;
+    skipQuestion: string;
+    resumeDraftNotice: string;
+    discardDraft: string;
+    previewTitle: string;
+    confirmAndSubmit: string;
+    photoGuideTitle: string;
+    photoGuideDesc: string;
   };
   auth: {
     signInTitle: string;
@@ -334,6 +374,20 @@ export interface TranslationDictionary {
     chooseRoleNote: string;
     goToDashboard: string;
     firebaseNotConfigured: string;
+    emailLabel: string;
+    passwordLabel: string;
+    passwordMinHelp: string;
+    forgotPassword: string;
+    orDivider: string;
+    invalidCredentials: string;
+    emailInUse: string;
+    enterEmailFirst: string;
+    resetEmailSent: string;
+    accountTypeLabel: string;
+    customerType: string;
+    retailerType: string;
+    googleOrEmailCustomer: string;
+    googleOrEmailArtisan: string;
     registerChoiceTitle: string;
     registerChoiceSubtitle: string;
     registerCustomerTitle: string;
@@ -353,6 +407,23 @@ export interface TranslationDictionary {
     rejectedApprovalDesc: string;
     completeOnboardingCta: string;
   };
+  products: {
+    catalogueTitle: string;
+    smartCreateTitle: string;
+    speakAboutProduct: string;
+    namePlaceholder: string;
+    nameKnPlaceholder: string;
+    materialPlaceholder: string;
+    descPlaceholder: string;
+    priceNotePlaceholder: string;
+    productsCountLabel: string;
+  };
+  notifications: {
+    title: string;
+    empty: string;
+    markAllRead: string;
+    unreadLabel: string;
+  };
   dashboard: {
     customerTitle: string;
     artisanTitle: string;
@@ -362,9 +433,12 @@ export interface TranslationDictionary {
     myOrders: string;
     savedArtisans: string;
     myProfile: string;
+    mySkills: string;
     myServices: string;
     myPortfolio: string;
     myHeritage: string;
+    myNotifications: string;
+    accountSettings: string;
     newEnquiries: string;
     activeOrders: string;
     completedWork: string;
@@ -385,5 +459,8 @@ export interface TranslationDictionary {
     assignCoordinator: string;
     approve: string;
     reject: string;
+    artisanNextStepsTitle: string;
+    artisanNextStepsDesc: string;
+    skipToContent: string;
   };
 }

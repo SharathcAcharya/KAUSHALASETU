@@ -43,6 +43,7 @@ export const artisanUpsertSchema = z.object({
   availability: z.enum(["available", "busy", "unavailable"]).default("available"),
   visibility: z.enum(["public", "private"]).default("public"),
   targetArtisanId: z.string().optional(),
+  confirmBecomeArtisan: z.boolean().optional(),
 });
 
 export const heritageCreateSchema = z.object({
@@ -70,6 +71,7 @@ export const heritageCreateSchema = z.object({
   containsSensitiveInfo: z.boolean().default(true),
   redactionNotes: z.string().trim().max(500).optional(),
   artisanId: z.string().optional(),
+  submitForReview: z.boolean().optional(),
 });
 
 export const enquiryCreateSchema = z.object({

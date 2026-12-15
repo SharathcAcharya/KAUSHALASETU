@@ -136,11 +136,7 @@ export function SmartVoiceAssistant({
     if (!transcript.trim()) return;
     const extracted = extractCraftFromSpeech(transcript);
     onExtract(extracted);
-    setExtractedMsg(
-      locale === "en"
-        ? "Details extracted into the form below. Please review and edit before saving."
-        : "ಮಾಹಿತಿಯನ್ನು ಕೆಳಗಿನ ಫಾರ್ಮ್‌ಗೆ ತುಂಬಲಾಗಿದೆ. ಉಳಿಸುವ ಮೊದಲು ದಯವಿಟ್ಟು ಪರಿಶೀಲಿಸಿ."
-    );
+    setExtractedMsg(t.voice.extractedNotice);
   };
 
   return (
@@ -148,16 +144,9 @@ export function SmartVoiceAssistant({
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-sm font-bold text-[#1f211f]">
-            {title ||
-              (locale === "en"
-                ? "Voice-Assisted Smart Draft (Kannada / English)"
-                : "ಧ್ವನಿ ಆಧಾರಿತ ಸ್ಮಾರ್ಟ್ ಡ್ರಾಫ್ಟ್ (ಕನ್ನಡ / English)")}
+            {title || t.voice.smartDraftTitle}
           </p>
-          <p className="text-xs text-[#77746d]">
-            {locale === "en"
-              ? "Speak naturally or type below, then click Extract to auto-fill fields for review."
-              : "ಸಹಜವಾಗಿ ಮಾತನಾಡಿ ಅಥವಾ ಟೈಪ್ ಮಾಡಿ, ನಂತರ ಫಾರ್ಮ್ ತುಂಬಲು ಬಟನ್ ಒತ್ತಿರಿ."}
-          </p>
+          <p className="text-xs text-[#77746d]">{t.voice.smartDraftDesc}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -249,7 +238,7 @@ export function SmartVoiceAssistant({
             disabled={!transcript.trim()}
           >
             <Sparkles className="h-4 w-4" />
-            {locale === "en" ? "Extract & Fill Form" : "ಮಾಹಿತಿ ತೆಗೆದು ಫಾರ್ಮ್ ತುಂಬಿ"}
+            {t.voice.extractFillButton}
           </Button>
           {transcript && (
             <Button

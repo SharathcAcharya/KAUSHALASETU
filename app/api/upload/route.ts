@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { v2 as cloudinary } from "cloudinary";
 import { apiError, apiOk } from "@/lib/utils";
 import { AuthError, verifyRequestAuth } from "@/lib/auth/server";
+import { checkDurableRateLimit } from "@/lib/rate-limit";
 
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const ALLOWED_FOLDERS = new Set([
@@ -39,6 +40,16 @@ function hasValidImageMagicBytes(buf: Buffer, mimeType: string): boolean {
 export async function POST(req: NextRequest) {
   try {
     const auth = await verifyRequestAuth(req);
+    const rl = await checkDurableRateLimit(
+      req,
+      "upload",
+      25,
+      60_000,
+      auth.user._id.toString()
+    );
+    if (!rl.allowed) {
+      return apiError("RATE_LIMITED", "Too many uploads. Please wait a minute.", 429);
+    }
 
     const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
     const apiKey = process.env.CLOUDINARY_API_KEY;
@@ -151,6 +162,7 @@ export async function POST(req: NextRequest) {
     if (err instanceof AuthError) {
       return apiError(err.code, err.message, err.status);
     }
+    console.error("[API /upload POST]", err instanceof Error ? err.message : "Error");
     const msg =
       err && typeof err === "object" && "message" in err
         ? String((err as { message: unknown }).message)

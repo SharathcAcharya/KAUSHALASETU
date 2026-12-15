@@ -3,10 +3,21 @@ import { apiError, apiOk } from "@/lib/utils";
 import { AuthError, verifyRequestAuth } from "@/lib/auth/server";
 import { getCollections } from "@/lib/db/collections";
 import { customerRegisterSchema } from "@/lib/validators/schemas";
+import { checkDurableRateLimit } from "@/lib/rate-limit";
 
 export async function POST(req: NextRequest) {
   try {
     const auth = await verifyRequestAuth(req);
+    const rl = await checkDurableRateLimit(
+      req,
+      "register_customer",
+      15,
+      60_000,
+      auth.user._id.toString()
+    );
+    if (!rl.allowed) {
+      return apiError("RATE_LIMITED", "Too many requests. Please wait a minute.", 429);
+    }
     const body = await req.json();
     const parsed = customerRegisterSchema.safeParse(body);
 

@@ -154,7 +154,7 @@ export async function POST(req: NextRequest) {
     const approvalStatus =
       safeVisibility === "public" && auth.user.role === "admin"
         ? "approved"
-        : safeVisibility === "public"
+        : data.submitForReview || safeVisibility === "public"
         ? "pending_review"
         : "draft";
 
@@ -176,6 +176,14 @@ export async function POST(req: NextRequest) {
       approvalStatus,
       containsSensitiveInfo: data.containsSensitiveInfo,
       redactionNotes: data.redactionNotes,
+      auditTrail: [
+        {
+          action: "created",
+          actorId: auth.user._id,
+          actorRole: auth.user.role,
+          at: now,
+        },
+      ],
       isArchived: false,
       isSample: false,
       createdAt: now,

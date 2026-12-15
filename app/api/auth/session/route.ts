@@ -8,6 +8,7 @@ import { extractBearerToken, verifyRequestAuth, AuthError } from "@/lib/auth/ser
 import { ensureIndexes, getCollections, type UserDoc } from "@/lib/db/collections";
 import { isDatabaseConfigured } from "@/lib/db/mongodb";
 import { isValidLocale } from "@/lib/i18n";
+import { checkDurableRateLimit } from "@/lib/rate-limit";
 
 async function buildSessionUser(user: UserDoc) {
   let artisanOnboardingCompleted = false;
@@ -55,6 +56,15 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const rl = await checkDurableRateLimit(req, "auth_session", 30, 60_000);
+  if (!rl.allowed) {
+    return apiError(
+      "RATE_LIMITED",
+      "Too many authentication attempts. Please wait a minute and try again.",
+      429
+    );
+  }
+
   if (!isFirebaseAdminConfigured() || !isDatabaseConfigured()) {
     return apiError(
       "SERVICE_UNCONFIGURED",
@@ -71,11 +81,15 @@ export async function POST(req: NextRequest) {
   let decoded;
   try {
     decoded = await getFirebaseAdminAuth().verifyIdToken(token, true);
-  } catch {
+  } catch (err) {
+    console.warn(
+      "[API /auth/session POST] Token verify failed:",
+      err instanceof Error ? err.message : "Unknown error"
+    );
     return apiError("INVALID_TOKEN", "Invalid or expired Firebase ID token.", 401);
   }
 
-  let body: { preferredLanguage?: string } = {};
+  let body: { preferredLanguage?: string; displayName?: string } = {};
   try {
     body = await req.json();
   } catch {
@@ -88,11 +102,19 @@ export async function POST(req: NextRequest) {
     const now = new Date();
     const existing = await cols.users.findOne({ firebaseUid: decoded.uid });
 
+    const requestedName =
+      typeof body.displayName === "string" && body.displayName.trim().length >= 2
+        ? body.displayName.trim().slice(0, 120)
+        : undefined;
+
     if (existing) {
       // Never overwrite an existing user's role during login
       const updateFields: Partial<UserDoc> = {
         email: decoded.email ?? existing.email,
-        displayName: existing.displayName || decoded.name || "KaushalaSetu User",
+        displayName:
+          existing.displayName && existing.displayName !== "KaushalaSetu User"
+            ? existing.displayName
+            : requestedName || decoded.name || existing.displayName || "KaushalaSetu User",
         photoURL: decoded.picture ?? existing.photoURL,
         updatedAt: now,
       };
@@ -109,7 +131,7 @@ export async function POST(req: NextRequest) {
     const newUser: UserDoc = {
       firebaseUid: decoded.uid,
       email: decoded.email ?? "",
-      displayName: decoded.name ?? "KaushalaSetu User",
+      displayName: requestedName || decoded.name || "KaushalaSetu User",
       photoURL: decoded.picture ?? "",
       role: "customer",
       preferredLanguage: isValidLocale(body.preferredLanguage)
@@ -125,7 +147,8 @@ export async function POST(req: NextRequest) {
     const insertResult = await cols.users.insertOne(newUser);
     newUser._id = insertResult.insertedId;
     return apiOk({ user: await buildSessionUser(newUser) }, 201);
-  } catch {
+  } catch (err) {
+    console.error("[API /auth/session POST]", err instanceof Error ? err.message : "Error");
     return apiError("DATABASE_ERROR", "Could not sync user session.", 500);
   }
 }

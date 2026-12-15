@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { ObjectId } from "mongodb";
-import { apiError, apiOk, checkRateLimit } from "@/lib/utils";
+import { apiError, apiOk } from "@/lib/utils";
 import {
   ensureIndexes,
   getCollections,
@@ -9,6 +9,8 @@ import {
 import { isDatabaseConfigured } from "@/lib/db/mongodb";
 import { AuthError, getOptionalAuth, verifyRequestAuth } from "@/lib/auth/server";
 import { enquiryCreateSchema } from "@/lib/validators/schemas";
+import { checkDurableRateLimit } from "@/lib/rate-limit";
+import { createNotification } from "@/lib/notifications";
 
 export async function GET(req: NextRequest) {
   try {
@@ -39,9 +41,13 @@ export async function GET(req: NextRequest) {
       .limit(50)
       .toArray();
 
+    const isCustomer = auth.user.role === "customer";
+
     return apiOk({
       enquiries: enquiries.map((e) => ({
         ...e,
+        // Never leak internal artisan/coordinator notes to customers
+        internalNotes: isCustomer ? [] : e.internalNotes || [],
         _id: e._id?.toString(),
         customerId: e.customerId?.toString(),
         artisanId: e.artisanId.toString(),
@@ -56,10 +62,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  // Rate limit public enquiry submissions (10 per minute per IP)
-  const ip =
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-  const rl = checkRateLimit(`enquiry:${ip}`, 10, 60_000);
+  // Durable rate limit for public enquiry submissions (10 per minute)
+  const rl = await checkDurableRateLimit(req, "enquiry_create", 10, 60_000);
   if (!rl.allowed) {
     return apiError(
       "RATE_LIMITED",
@@ -128,21 +132,17 @@ export async function POST(req: NextRequest) {
 
     const res = await cols.enquiries.insertOne(doc);
 
-    // Best-effort notification for the artisan
+    // Notification for the artisan
     if (artisan.userId) {
-      await cols.notifications
-        .insertOne({
-          userId: artisan.userId,
-          type: "new_enquiry",
-          titleKn: "ಹೊಸ ಗ್ರಾಹಕರ ವಿಚಾರಣೆ",
-          titleEn: "New Customer Enquiry",
-          messageKn: `${data.customerName} ಅವರಿಂದ ${data.requiredService} ಕುರಿತು ಹೊಸ ವಿಚಾರಣೆ (${referenceCode}).`,
-          messageEn: `New enquiry (${referenceCode}) from ${data.customerName} for ${data.requiredService}.`,
-          link: "/dashboard/artisan",
-          isRead: false,
-          createdAt: now,
-        })
-        .catch(() => {});
+      await createNotification({
+        userId: artisan.userId,
+        type: "new_enquiry",
+        titleKn: "ಹೊಸ ಗ್ರಾಹಕರ ವಿಚಾರಣೆ",
+        titleEn: "New Customer Enquiry",
+        messageKn: `${data.customerName} ಅವರಿಂದ ${data.requiredService} ಕುರಿತು ಹೊಸ ವಿಚಾರಣೆ (${referenceCode}).`,
+        messageEn: `New enquiry (${referenceCode}) from ${data.customerName} for ${data.requiredService}.`,
+        link: "/dashboard/artisan",
+      });
     }
 
     return apiOk(

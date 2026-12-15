@@ -42,6 +42,7 @@ export async function GET(req: NextRequest) {
       pendingHeritageDocs,
       recentEnquiries,
       recentProducts,
+      coordinatorUsers,
     ] = await Promise.all([
       cols.users.countDocuments(),
       cols.artisans.countDocuments(),
@@ -77,6 +78,10 @@ export async function GET(req: NextRequest) {
         .toArray(),
       cols.enquiries.find().sort({ createdAt: -1 }).limit(30).toArray(),
       cols.products.find({ isActive: true }).sort({ createdAt: -1 }).limit(30).toArray(),
+      cols.users
+        .find({ role: "coordinator" }, { projection: { displayName: 1, email: 1 } })
+        .sort({ displayName: 1 })
+        .toArray(),
     ]);
 
     return apiOk({
@@ -119,13 +124,11 @@ export async function GET(req: NextRequest) {
         _id: p._id?.toString(),
         artisanId: p.artisanId.toString(),
       })),
-      coordinators: users
-        .filter((u) => u.role === "coordinator")
-        .map((u) => ({
-          _id: u._id?.toString(),
-          displayName: u.displayName,
-          email: u.email,
-        })),
+      coordinators: coordinatorUsers.map((u) => ({
+        _id: u._id?.toString(),
+        displayName: u.displayName,
+        email: u.email,
+      })),
     });
   } catch (err) {
     if (err instanceof AuthError) {

@@ -39,6 +39,7 @@ const SERVICE_TYPES = [
 interface EnquiryItem {
   _id: string;
   referenceCode: string;
+  customerId?: string;
   customerName: string;
   contactDetails: string;
   requiredService: string;
@@ -51,6 +52,8 @@ interface EnquiryItem {
 interface OrderItem {
   _id: string;
   orderNumber: string;
+  enquiryId?: string;
+  customerId?: string;
   customerName: string;
   workDescription: string;
   agreedPrice?: string;
@@ -102,6 +105,29 @@ export default function ArtisanDashboardPage() {
   const [enquiries, setEnquiries] = useState<EnquiryItem[]>([]);
   const [orders, setOrders] = useState<OrderItem[]>([]);
   const [products, setProducts] = useState<ProductItem[]>([]);
+  const [heritageRecords, setHeritageRecords] = useState<
+    {
+      _id: string;
+      designCode: string;
+      title: string;
+      titleKn?: string;
+      visibility: string;
+      approvalStatus: string;
+      containsSensitiveInfo: boolean;
+      adminFeedback?: string;
+    }[]
+  >([]);
+  const [notifications, setNotifications] = useState<
+    {
+      _id: string;
+      titleKn: string;
+      titleEn: string;
+      messageKn: string;
+      messageEn: string;
+      isRead: boolean;
+      createdAt: string;
+    }[]
+  >([]);
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
   const [voiceNote, setVoiceNote] = useState("");
   const [saveMsg, setSaveMsg] = useState("");
@@ -117,6 +143,8 @@ export default function ArtisanDashboardPage() {
   const [prodImages, setProdImages] = useState<string[]>([]);
 
   // New Order form state
+  const [orderEnquiryId, setOrderEnquiryId] = useState("");
+  const [orderCustomerId, setOrderCustomerId] = useState("");
   const [orderCustomerName, setOrderCustomerName] = useState("");
   const [orderWorkDesc, setOrderWorkDesc] = useState("");
   const [orderPrice, setOrderPrice] = useState("");
@@ -124,12 +152,13 @@ export default function ArtisanDashboardPage() {
   const [orderMaterialDetails, setOrderMaterialDetails] = useState("");
   const [orderDeliveryNotes, setOrderDeliveryNotes] = useState("");
   const [orderCompletion, setOrderCompletion] = useState("");
+  const [orderMsg, setOrderMsg] = useState("");
 
   const loadData = useCallback(async () => {
     const token = await getIdToken();
     if (!token) return;
 
-    const [aRes, eRes, oRes, pRes] = await Promise.all([
+    const [aRes, eRes, oRes, pRes, hRes, nRes] = await Promise.all([
       fetch("/api/artisans?mine=true", {
         headers: { Authorization: `Bearer ${token}` },
       }).then((r) => r.json()),
@@ -140,6 +169,12 @@ export default function ArtisanDashboardPage() {
         headers: { Authorization: `Bearer ${token}` },
       }).then((r) => r.json()),
       fetch("/api/products?mine=true", {
+        headers: { Authorization: `Bearer ${token}` },
+      }).then((r) => r.json()),
+      fetch("/api/heritage?scope=manage", {
+        headers: { Authorization: `Bearer ${token}` },
+      }).then((r) => r.json()),
+      fetch("/api/notifications", {
         headers: { Authorization: `Bearer ${token}` },
       }).then((r) => r.json()),
     ]);
@@ -171,10 +206,12 @@ export default function ArtisanDashboardPage() {
     if (eRes?.ok) setEnquiries(eRes.data.enquiries || []);
     if (oRes?.ok) setOrders(oRes.data.orders || []);
     if (pRes?.ok) setProducts(pRes.data.products || []);
+    if (hRes?.ok) setHeritageRecords(hRes.data.designs || []);
+    if (nRes?.ok) setNotifications(nRes.data.notifications || []);
   }, [getIdToken, appUser?.role, router]);
 
   useEffect(() => {
-    if (!appUser) return;
+    if (!appUser || !["artisan", "coordinator", "admin"].includes(appUser.role)) return;
     queueMicrotask(() => {
       void loadData();
     });
@@ -270,6 +307,7 @@ export default function ArtisanDashboardPage() {
   const handleCreateOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!artisanId) return;
+    setOrderMsg("");
     const token = await getIdToken();
     if (!token) return;
     const res = await fetch("/api/orders", {
@@ -280,6 +318,8 @@ export default function ArtisanDashboardPage() {
       },
       body: JSON.stringify({
         artisanId,
+        enquiryId: orderEnquiryId || undefined,
+        customerId: orderCustomerId || undefined,
         customerName: orderCustomerName,
         workDescription: orderWorkDesc,
         agreedPrice: orderPrice || undefined,
@@ -289,7 +329,10 @@ export default function ArtisanDashboardPage() {
         expectedCompletionDate: orderCompletion || undefined,
       }),
     });
-    if (res.ok) {
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.ok) {
+      setOrderEnquiryId("");
+      setOrderCustomerId("");
       setOrderCustomerName("");
       setOrderWorkDesc("");
       setOrderPrice("");
@@ -297,7 +340,10 @@ export default function ArtisanDashboardPage() {
       setOrderMaterialDetails("");
       setOrderDeliveryNotes("");
       setOrderCompletion("");
+      setOrderMsg(t.common.successSaved);
       loadData();
+    } else {
+      setOrderMsg(json?.error?.message || t.common.errorGeneric);
     }
   };
 
@@ -372,6 +418,22 @@ export default function ArtisanDashboardPage() {
     );
   }
 
+  if (!["artisan", "coordinator", "admin"].includes(appUser.role)) {
+    return (
+      <div className="mx-auto max-w-xl px-4 py-12 text-center space-y-4">
+        <p className="text-base font-medium text-[#1f211f]">{t.common.unauthorized}</p>
+        <div className="flex flex-wrap justify-center gap-3">
+          <Link href="/register/artisan">
+            <Button>{t.auth.registerArtisanCta}</Button>
+          </Link>
+          <Link href="/dashboard/customer">
+            <Button variant="outline">{t.common.back}</Button>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 space-y-8">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -412,6 +474,28 @@ export default function ArtisanDashboardPage() {
         </div>
       )}
 
+      {/* Quick Section Navigation & Onboarding Guidance */}
+      <div className="rounded-xl border border-[#dcd4c4] bg-[#fcfaf5] p-4 space-y-3">
+        <div>
+          <p className="text-sm font-bold text-[#1f211f]">
+            {t.dashboard.artisanNextStepsTitle}
+          </p>
+          <p className="text-xs text-[#77746d]">
+            {t.dashboard.artisanNextStepsDesc}
+          </p>
+        </div>
+        <nav className="flex flex-wrap gap-2 text-xs font-medium" aria-label={t.dashboard.artisanTitle}>
+          <a href="#artisan-profile" className="rounded-md border border-[#dcd4c4] bg-[#f5f1e8] px-3 py-1.5 hover:border-[#a65e45]">{t.dashboard.myProfile}</a>
+          <a href="#artisan-skills" className="rounded-md border border-[#dcd4c4] bg-[#f5f1e8] px-3 py-1.5 hover:border-[#a65e45]">{t.dashboard.mySkills}</a>
+          <a href="#artisan-services" className="rounded-md border border-[#dcd4c4] bg-[#f5f1e8] px-3 py-1.5 hover:border-[#a65e45]">{t.dashboard.myServices}</a>
+          <a href="#artisan-photos" className="rounded-md border border-[#dcd4c4] bg-[#f5f1e8] px-3 py-1.5 hover:border-[#a65e45]">{t.dashboard.myPortfolio}</a>
+          <a href="#artisan-enquiries" className="rounded-md border border-[#dcd4c4] bg-[#f5f1e8] px-3 py-1.5 hover:border-[#a65e45]">{t.dashboard.newEnquiries} ({enquiries.length})</a>
+          <a href="#artisan-orders" className="rounded-md border border-[#dcd4c4] bg-[#f5f1e8] px-3 py-1.5 hover:border-[#a65e45]">{t.orders.title} ({orders.length})</a>
+          <a href="#artisan-heritage" className="rounded-md border border-[#dcd4c4] bg-[#f5f1e8] px-3 py-1.5 hover:border-[#a65e45]">{t.dashboard.myHeritage} ({heritageRecords.length})</a>
+          <a href="#artisan-notifications" className="rounded-md border border-[#dcd4c4] bg-[#f5f1e8] px-3 py-1.5 hover:border-[#a65e45]">{t.dashboard.myNotifications} ({notifications.filter((n) => !n.isRead).length})</a>
+        </nav>
+      </div>
+
       {/* Kannada Voice Quick-Note */}
       <Card>
         <CardHeader>
@@ -437,7 +521,7 @@ export default function ArtisanDashboardPage() {
       </Card>
 
       {/* Profile Editor */}
-      <Card>
+      <Card id="artisan-profile">
         <CardHeader>
           <CardTitle>{t.artisans.registerTitle}</CardTitle>
         </CardHeader>
@@ -542,7 +626,7 @@ export default function ArtisanDashboardPage() {
               </div>
             </div>
 
-            <div className="space-y-2">
+            <div id="artisan-services" className="space-y-2">
               <label className="block text-sm font-medium">
                 {t.artisans.servicesOffered}
               </label>
@@ -569,16 +653,17 @@ export default function ArtisanDashboardPage() {
               </div>
             </div>
 
-            <div>
-              <label className="mb-1 block text-sm font-medium">
+            <div id="artisan-skills">
+              <label htmlFor="dash-skills" className="mb-1 block text-sm font-medium">
                 {t.artisans.skillsLabel} *
               </label>
               <Input
+                id="dash-skills"
                 required
                 value={skillsText}
                 onChange={(e) => setSkillsText(e.target.value)}
               />
-              <p className="mt-1 text-xs text-[#546070]">{t.artisans.skillsHelp}</p>
+              <p className="mt-1 text-xs text-[#77746d]">{t.artisans.skillsHelp}</p>
             </div>
 
             <div>
@@ -621,7 +706,7 @@ export default function ArtisanDashboardPage() {
             </div>
 
             {/* Portfolio Photos */}
-            <div className="space-y-3 rounded-xl border border-[#e2d8c8] bg-[#faf7f2] p-4">
+            <div id="artisan-photos" className="space-y-3 rounded-xl border border-[#dcd4c4] bg-[#f5f1e8] p-4">
               <label className="block text-sm font-semibold text-[#1c2536]">
                 {t.artisans.portfolio} ({portfolioPhotos.length}/20)
               </label>
@@ -695,26 +780,16 @@ export default function ArtisanDashboardPage() {
       {artisanId && (
         <Card>
           <CardHeader>
-            <CardTitle>
-              {locale === "en" ? "Product Catalogue" : "ಉತ್ಪನ್ನಗಳ ಸೂಚಿ (Product Catalogue)"}
-            </CardTitle>
+            <CardTitle>{t.products.catalogueTitle}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-5">
             <form
               onSubmit={handleCreateProduct}
               className="space-y-3 rounded-lg border border-[#dcd4c4] bg-[#f5f1e8] p-4"
             >
-              <p className="text-sm font-bold">
-                {locale === "en"
-                  ? "Smart Product Creation (Speak or Type + Upload Photos)"
-                  : "ಸ್ಮಾರ್ಟ್ ಉತ್ಪನ್ನ ರಚನೆ (ಮಾತನಾಡಿ ಅಥವಾ ಟೈಪ್ ಮಾಡಿ + ಚಿತ್ರ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ)"}
-              </p>
+              <p className="text-sm font-bold">{t.products.smartCreateTitle}</p>
               <SmartVoiceAssistant
-                title={
-                  locale === "en"
-                    ? "Describe Your Product by Voice"
-                    : "ನಿಮ್ಮ ಉತ್ಪನ್ನದ ಬಗ್ಗೆ ಮಾತನಾಡಿ"
-                }
+                title={t.products.speakAboutProduct}
                 onExtract={(extracted) => {
                   if (extracted.productName && !prodName) {
                     setProdName(extracted.productName);
@@ -733,12 +808,12 @@ export default function ArtisanDashboardPage() {
               <div className="grid gap-3 sm:grid-cols-2">
                 <Input
                   required
-                  placeholder={locale === "en" ? "Product Name *" : "ಉತ್ಪನ್ನದ ಹೆಸರು *"}
+                  placeholder={t.products.namePlaceholder}
                   value={prodName}
                   onChange={(e) => setProdName(e.target.value)}
                 />
                 <Input
-                  placeholder={locale === "en" ? "Kannada Name" : "ಕನ್ನಡ ಹೆಸರು"}
+                  placeholder={t.products.nameKnPlaceholder}
                   value={prodNameKn}
                   onChange={(e) => setProdNameKn(e.target.value)}
                 />
@@ -753,7 +828,7 @@ export default function ArtisanDashboardPage() {
                   <option value="other-traditional">{t.crafts.otherTraditional}</option>
                 </Select>
                 <Input
-                  placeholder={locale === "en" ? "Material (e.g. 22k Gold / Silver)" : "ಲೋಹ / ವಸ್ತು (ಉದಾ: 22k ಚಿನ್ನ / ಬೆಳ್ಳಿ)"}
+                  placeholder={t.products.materialPlaceholder}
                   value={prodMaterial}
                   onChange={(e) => setProdMaterial(e.target.value)}
                 />
@@ -761,12 +836,12 @@ export default function ArtisanDashboardPage() {
               <Textarea
                 required
                 rows={2}
-                placeholder={locale === "en" ? "Product description *" : "ಉತ್ಪನ್ನದ ವಿವರಣೆ *"}
+                placeholder={t.products.descPlaceholder}
                 value={prodDesc}
                 onChange={(e) => setProdDesc(e.target.value)}
               />
               <Input
-                placeholder={locale === "en" ? "Optional price/making note" : "ಬೆಲೆ / ಮಜೂರಿ ಸೂಚನೆ (ಐಚ್ಛಿಕ)"}
+                placeholder={t.products.priceNotePlaceholder}
                 value={prodPriceNote}
                 onChange={(e) => setProdPriceNote(e.target.value)}
               />
@@ -830,7 +905,7 @@ export default function ArtisanDashboardPage() {
 
       {/* Enquiries & Orders */}
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
+        <Card id="artisan-enquiries">
           <CardHeader>
             <CardTitle>{t.dashboard.newEnquiries}</CardTitle>
           </CardHeader>
@@ -909,13 +984,38 @@ export default function ArtisanDashboardPage() {
                       {t.enquiries.addNote}
                     </Button>
                   </div>
+                  {artisanId &&
+                    approvalStatus === "approved" &&
+                    enq.status !== "cancelled" &&
+                    !orders.some(
+                      (o) => o.enquiryId === enq._id && o.status !== "cancelled"
+                    ) && (
+                      <div className="pt-1">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setOrderEnquiryId(enq._id);
+                            setOrderCustomerId(enq.customerId || "");
+                            setOrderCustomerName(enq.customerName);
+                            setOrderWorkDesc(
+                              `${enq.requiredService}: ${enq.description}`.slice(0, 1800)
+                            );
+                            setOrderMsg("");
+                          }}
+                        >
+                          {t.orders.createOrder} ({enq.referenceCode})
+                        </Button>
+                      </div>
+                    )}
                 </div>
               ))
             )}
           </CardContent>
         </Card>
 
-        <Card>
+        <Card id="artisan-orders">
           <CardHeader>
             <CardTitle>{t.orders.title}</CardTitle>
           </CardHeader>
@@ -927,7 +1027,24 @@ export default function ArtisanDashboardPage() {
                 onSubmit={handleCreateOrder}
                 className="space-y-2.5 rounded-lg border border-[#e2d8c8] bg-[#faf7f2] p-3.5"
               >
-                <p className="text-sm font-bold">{t.orders.createOrder}</p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-bold">{t.orders.createOrder}</p>
+                  {orderEnquiryId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOrderEnquiryId("");
+                        setOrderCustomerId("");
+                      }}
+                      className="text-xs text-[#a65e45] underline cursor-pointer"
+                    >
+                      {t.common.cancel}
+                    </button>
+                  )}
+                </div>
+                {orderMsg && (
+                  <p className="text-xs font-medium text-[#a65e45]">{orderMsg}</p>
+                )}
                 <Input
                   required
                   placeholder={t.enquiries.customerName}
@@ -1022,6 +1139,111 @@ export default function ArtisanDashboardPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Private & Draft Heritage Records + Notifications & Account Settings */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card id="artisan-heritage">
+          <CardHeader className="flex flex-row items-center justify-between gap-2">
+            <CardTitle>{t.dashboard.myHeritage}</CardTitle>
+            <Link href="/heritage?scope=manage">
+              <Button size="sm" variant="outline">{t.heritage.addDesign}</Button>
+            </Link>
+          </CardHeader>
+          <CardContent className="space-y-2.5">
+            {heritageRecords.length === 0 ? (
+              <p className="text-sm text-[#77746d]">{t.heritage.noDesigns}</p>
+            ) : (
+              heritageRecords.map((h) => (
+                <Link
+                  key={h._id}
+                  href={`/heritage/${h._id}`}
+                  className="block rounded-md border border-[#dcd4c4] bg-[#f5f1e8] p-3 hover:border-[#a65e45]"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono text-xs text-[#a65e45]">{h.designCode}</span>
+                    <div className="flex gap-1.5">
+                      <Badge variant="default">
+                        {h.visibility === "private" ? t.common.privateBadge : t.common.publicBadge}
+                      </Badge>
+                      <Badge variant={h.approvalStatus === "approved" ? "success" : "warning"}>
+                        {h.approvalStatus === "approved"
+                          ? t.common.approvedBadge
+                          : h.approvalStatus === "pending_review"
+                          ? t.heritage.pendingReviewBadge
+                          : t.heritage.draftBadge}
+                      </Badge>
+                    </div>
+                  </div>
+                  <p className="mt-1 text-sm font-semibold text-[#1f211f]">
+                    {locale !== "en" && h.titleKn ? h.titleKn : h.title}
+                  </p>
+                  {h.adminFeedback && (
+                    <p className="mt-1 text-xs text-[#7d4e10]">{h.adminFeedback}</p>
+                  )}
+                </Link>
+              ))
+            )}
+          </CardContent>
+        </Card>
+
+        <Card id="artisan-notifications">
+          <CardHeader className="flex flex-row items-center justify-between gap-2">
+            <CardTitle>{t.dashboard.myNotifications}</CardTitle>
+            {notifications.some((n) => !n.isRead) && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={async () => {
+                  const token = await getIdToken();
+                  if (!token) return;
+                  await fetch("/api/notifications", {
+                    method: "PATCH",
+                    headers: { Authorization: `Bearer ${token}` },
+                  });
+                  loadData();
+                }}
+              >
+                {t.notifications.markAllRead}
+              </Button>
+            )}
+          </CardHeader>
+          <CardContent className="space-y-2.5">
+            {notifications.length === 0 ? (
+              <p className="text-sm text-[#77746d]">{t.notifications.empty}</p>
+            ) : (
+              notifications.slice(0, 10).map((n) => (
+                <div
+                  key={n._id}
+                  className={`rounded-md border border-[#dcd4c4] p-3 text-xs space-y-1 ${
+                    n.isRead ? "bg-[#fcfaf5]" : "bg-[#f2ead8]/70"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-[#1f211f]">
+                      {locale === "en" ? n.titleEn : n.titleKn}
+                    </span>
+                    <span className="text-[#77746d]">{formatDate(n.createdAt, locale)}</span>
+                  </div>
+                  <p className="text-[#77746d]">
+                    {locale === "en" ? n.messageEn : n.messageKn}
+                  </p>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card id="artisan-settings">
+        <CardHeader>
+          <CardTitle>{t.dashboard.accountSettings}</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-wrap items-center justify-between gap-3 text-sm text-[#77746d]">
+          <span>{appUser.email}</span>
+          <LanguageSelector />
+        </CardContent>
+      </Card>
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { apiError, apiOk } from "@/lib/utils";
 import { AuthError, verifyRequestAuth } from "@/lib/auth/server";
 import { getCollections } from "@/lib/db/collections";
 import { orderUpdateSchema } from "@/lib/validators/schemas";
+import { createNotification } from "@/lib/notifications";
 
 export async function PATCH(
   req: NextRequest,
@@ -43,6 +44,18 @@ export async function PATCH(
       { _id: order._id },
       { $set: { ...parsed.data, updatedAt: new Date() } }
     );
+
+    if (parsed.data.status && order.customerId) {
+      await createNotification({
+        userId: order.customerId,
+        type: "order_status",
+        titleKn: "ಆರ್ಡರ್ ಸ್ಥಿತಿ ನವೀಕರಣ",
+        titleEn: "Order Status Updated",
+        messageKn: `ನಿಮ್ಮ ಆರ್ಡರ್ (${order.orderNumber}) ಸ್ಥಿತಿ ನವೀಕರಿಸಲಾಗಿದೆ: ${parsed.data.status}`,
+        messageEn: `Your order (${order.orderNumber}) status is now: ${parsed.data.status}.`,
+        link: "/dashboard/customer",
+      });
+    }
 
     return apiOk({ updated: true });
   } catch (err) {

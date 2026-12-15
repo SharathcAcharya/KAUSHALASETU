@@ -4,6 +4,7 @@ import { apiError, apiOk } from "@/lib/utils";
 import { ensureIndexes, getCollections, type OrderDoc } from "@/lib/db/collections";
 import { AuthError, verifyRequestAuth } from "@/lib/auth/server";
 import { orderCreateSchema } from "@/lib/validators/schemas";
+import { createNotification } from "@/lib/notifications";
 
 export async function GET(req: NextRequest) {
   try {
@@ -95,19 +96,57 @@ export async function POST(req: NextRequest) {
     }
 
     const now = new Date();
+    let linkedEnquiryId: ObjectId | undefined;
+    let resolvedCustomerId: ObjectId | undefined =
+      data.customerId && ObjectId.isValid(data.customerId)
+        ? new ObjectId(data.customerId)
+        : undefined;
+    let resolvedCustomerName = data.customerName;
+
+    if (data.enquiryId) {
+      if (!ObjectId.isValid(data.enquiryId)) {
+        return apiError("INVALID_ENQUIRY", "Invalid enquiry ID.", 400);
+      }
+      linkedEnquiryId = new ObjectId(data.enquiryId);
+      const enquiry = await cols.enquiries.findOne({ _id: linkedEnquiryId });
+      if (!enquiry) {
+        return apiError("ENQUIRY_NOT_FOUND", "Referenced enquiry was not found.", 404);
+      }
+      if (!enquiry.artisanId.equals(artisan._id)) {
+        return apiError(
+          "FORBIDDEN",
+          "Enquiry does not belong to this artisan.",
+          403
+        );
+      }
+
+      const existingOrder = await cols.orders.findOne({
+        enquiryId: linkedEnquiryId,
+        status: { $ne: "cancelled" },
+      });
+      if (existingOrder) {
+        return apiError(
+          "DUPLICATE_ORDER",
+          "An active order already exists for this enquiry.",
+          409
+        );
+      }
+
+      if (enquiry.customerId) {
+        resolvedCustomerId = enquiry.customerId;
+      }
+      if (!resolvedCustomerName) {
+        resolvedCustomerName = enquiry.customerName;
+      }
+    }
+
     const orderNumber = `KS-ORD-${now.getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
 
     const doc: OrderDoc = {
       orderNumber,
-      enquiryId:
-        data.enquiryId && ObjectId.isValid(data.enquiryId)
-          ? new ObjectId(data.enquiryId)
-          : undefined,
-      customerId:
-        data.customerId && ObjectId.isValid(data.customerId)
-          ? new ObjectId(data.customerId)
-          : undefined,
-      customerName: data.customerName,
+      enquiryId: linkedEnquiryId,
+      customerId: resolvedCustomerId,
+      customerName: resolvedCustomerName,
       artisanId: artisan._id!,
       workDescription: data.workDescription,
       referenceImages: data.referenceImages,
@@ -123,12 +162,34 @@ export async function POST(req: NextRequest) {
     };
 
     const res = await cols.orders.insertOne(doc);
+
+    if (linkedEnquiryId) {
+      await cols.enquiries.updateOne(
+        { _id: linkedEnquiryId },
+        { $set: { status: "confirmed", updatedAt: now } }
+      );
+    }
+
+    if (resolvedCustomerId) {
+      await createNotification({
+        userId: resolvedCustomerId,
+        type: "order_confirmed",
+        titleKn: "ಹೊಸ ಆರ್ಡರ್ ದೃಢೀಕರಿಸಲಾಗಿದೆ",
+        titleEn: "Order Confirmed",
+        messageKn: `ನಿಮ್ಮ ಆರ್ಡರ್ (${orderNumber}) ದೃಢೀಕರಿಸಲಾಗಿದೆ.`,
+        messageEn: `Your order (${orderNumber}) has been confirmed.`,
+        link: "/dashboard/customer",
+      });
+    }
+
     return apiOk(
       {
         order: {
           ...doc,
           _id: res.insertedId.toString(),
           artisanId: doc.artisanId.toString(),
+          customerId: doc.customerId?.toString(),
+          enquiryId: doc.enquiryId?.toString(),
         },
       },
       201

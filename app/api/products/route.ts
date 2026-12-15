@@ -3,7 +3,7 @@ import { ObjectId } from "mongodb";
 import { apiError, apiOk } from "@/lib/utils";
 import { ensureIndexes, getCollections, type ProductDoc } from "@/lib/db/collections";
 import { isDatabaseConfigured } from "@/lib/db/mongodb";
-import { AuthError, verifyRequestAuth } from "@/lib/auth/server";
+import { AuthError, getOptionalAuth, verifyRequestAuth } from "@/lib/auth/server";
 import { productCreateSchema } from "@/lib/validators/schemas";
 
 export async function GET(req: NextRequest) {
@@ -27,7 +27,39 @@ export async function GET(req: NextRequest) {
         filter.artisanId = ownArtisan._id;
       }
     } else if (artisanId && ObjectId.isValid(artisanId)) {
-      filter.artisanId = new ObjectId(artisanId);
+      const targetId = new ObjectId(artisanId);
+      const targetArtisan = await cols.artisans.findOne({ _id: targetId });
+      if (!targetArtisan) {
+        return apiOk({ products: [] });
+      }
+      const isPublicApproved =
+        targetArtisan.approvalStatus === "approved" &&
+        targetArtisan.visibility === "public";
+
+      if (!isPublicApproved) {
+        const viewer = await getOptionalAuth(req);
+        const canView =
+          viewer &&
+          (viewer.user.role === "admin" ||
+            targetArtisan.userId.equals(viewer.user._id) ||
+            (viewer.user.role === "coordinator" &&
+              targetArtisan.managedByCoordinatorId?.equals(viewer.user._id)));
+        if (!canView) {
+          return apiOk({ products: [] });
+        }
+      }
+      filter.artisanId = targetId;
+    } else {
+      // Public catalogue: strictly enforce approved & public artisans server-side
+      const approvedArtisans = await cols.artisans
+        .find({ approvalStatus: "approved", visibility: "public" })
+        .project({ _id: 1 })
+        .toArray();
+      const approvedIds = approvedArtisans.map((a) => a._id);
+      if (approvedIds.length === 0) {
+        return apiOk({ products: [] });
+      }
+      filter.artisanId = { $in: approvedIds };
     }
 
     const products = await cols.products
@@ -47,6 +79,7 @@ export async function GET(req: NextRequest) {
     if (err instanceof AuthError) {
       return apiError(err.code, err.message, err.status);
     }
+    console.error("[API /products GET]", err instanceof Error ? err.message : "Error");
     return apiError("DATABASE_ERROR", "Failed to load products.", 500);
   }
 }

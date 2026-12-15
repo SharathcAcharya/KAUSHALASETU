@@ -1,14 +1,14 @@
 import { apiOk } from "@/lib/utils";
 import { isDatabaseConfigured, getDb } from "@/lib/db/mongodb";
-import { isFirebaseAdminConfigured } from "@/lib/auth/firebase-admin";
+import { checkFirebaseAdminHealth } from "@/lib/auth/firebase-admin";
 
 export async function GET() {
   const dbConfigured = isDatabaseConfigured();
-  const firebaseConfigured = isFirebaseAdminConfigured();
+  const firebaseHealth = checkFirebaseAdminHealth();
   const cloudinaryConfigured = Boolean(
-    process.env.CLOUDINARY_CLOUD_NAME &&
-      process.env.CLOUDINARY_API_KEY &&
-      process.env.CLOUDINARY_API_SECRET
+    process.env.CLOUDINARY_CLOUD_NAME?.trim() &&
+      process.env.CLOUDINARY_API_KEY?.trim() &&
+      process.env.CLOUDINARY_API_SECRET?.trim()
   );
 
   let dbConnected = false;
@@ -17,17 +17,28 @@ export async function GET() {
       const db = await getDb();
       await db.command({ ping: 1 });
       dbConnected = true;
-    } catch {
+    } catch (err) {
+      console.error(
+        "[Health] MongoDB ping failed:",
+        err instanceof Error ? err.message : "Unknown error"
+      );
       dbConnected = false;
     }
   }
 
-  return apiOk({
-    status: "ok",
-    services: {
-      database: { configured: dbConfigured, connected: dbConnected },
-      firebaseAdmin: { configured: firebaseConfigured },
-      cloudinary: { configured: cloudinaryConfigured },
+  const allHealthy =
+    (!dbConfigured || dbConnected) &&
+    (!firebaseHealth.configured || firebaseHealth.initialized);
+
+  return apiOk(
+    {
+      status: allHealthy ? "ok" : "degraded",
+      services: {
+        database: { configured: dbConfigured, connected: dbConnected },
+        firebaseAdmin: firebaseHealth,
+        cloudinary: { configured: cloudinaryConfigured },
+      },
     },
-  });
+    200
+  );
 }

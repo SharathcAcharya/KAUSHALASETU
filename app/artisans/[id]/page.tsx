@@ -33,6 +33,11 @@ interface ArtisanDetail {
   bio: string;
   bioKn?: string;
   portfolioPhotos: { url: string; caption?: string }[];
+  contactPreferences?: {
+    phone?: string;
+    whatsapp?: string;
+    preferredMethod: "phone" | "whatsapp" | "platform";
+  };
   availability: "available" | "busy" | "unavailable";
   isSample?: boolean;
 }
@@ -183,6 +188,22 @@ function ArtisanProfileContent() {
                 {t.artisans.sendEnquiry}
               </Button>
             </Link>
+            {artisan.contactPreferences?.preferredMethod === "phone" &&
+              artisan.contactPreferences.phone && (
+                <a href={`tel:${artisan.contactPreferences.phone}`}>
+                  <Button variant="outline">{artisan.contactPreferences.phone}</Button>
+                </a>
+              )}
+            {artisan.contactPreferences?.preferredMethod === "whatsapp" &&
+              artisan.contactPreferences.whatsapp && (
+                <a
+                  href={`https://wa.me/${artisan.contactPreferences.whatsapp.replace(/\D/g, "")}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <Button variant="outline">WhatsApp</Button>
+                </a>
+              )}
           </div>
         </CardHeader>
 
@@ -253,8 +274,8 @@ function ArtisanProfileContent() {
 
           {products.length > 0 && (
             <div className="space-y-3 border-t border-[#e2d8c8] pt-5">
-              <h3 className="text-base font-bold text-[#1c2536]">
-                {locale === "en" ? "Craft Catalogue" : "ಉತ್ಪನ್ನಗಳು ಮತ್ತು ವಿನ್ಯಾಸಗಳು"}
+              <h3 className="text-base font-bold text-[#1f211f]">
+                {t.artisans.craftCatalogueTitle}
               </h3>
               <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
                 {products.map((prod) => {

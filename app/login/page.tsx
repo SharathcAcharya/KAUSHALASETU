@@ -13,7 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { BrandLogo } from "@/components/brand/brand-logo";
 
 export default function LoginPage() {
-  const { t, locale } = useLanguage();
+  const { t } = useLanguage();
   const {
     appUser,
     firebaseUser,
@@ -66,11 +66,7 @@ export default function LoginPage() {
         code === "auth/wrong-password" ||
         code === "auth/user-not-found"
       ) {
-        setError(
-          locale === "en"
-            ? "Invalid email or password. Please check and try again."
-            : "ತಪ್ಪಾದ ಇಮೇಲ್ ಅಥವಾ ಪಾಸ್‌ವರ್ಡ್. ದಯವಿಟ್ಟು ಪರಿಶೀಲಿಸಿ."
-        );
+        setError(t.auth.invalidCredentials);
       } else {
         setError(t.common.errorGeneric);
       }
@@ -141,10 +137,11 @@ export default function LoginPage() {
             <div className="space-y-5">
               <form onSubmit={handleEmailSignIn} className="space-y-3">
                 <div>
-                  <label className="mb-1 block text-sm font-medium">
-                    Email *
+                  <label htmlFor="login-email" className="mb-1 block text-sm font-medium">
+                    {t.auth.emailLabel}
                   </label>
                   <Input
+                    id="login-email"
                     required
                     type="email"
                     value={email}
@@ -153,10 +150,11 @@ export default function LoginPage() {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-sm font-medium">
-                    {locale === "en" ? "Password *" : "ಪಾಸ್‌ವರ್ಡ್ *"}
+                  <label htmlFor="login-password" className="mb-1 block text-sm font-medium">
+                    {t.auth.passwordLabel}
                   </label>
                   <Input
+                    id="login-password"
                     required
                     type="password"
                     minLength={6}
@@ -181,27 +179,19 @@ export default function LoginPage() {
                       setError("");
                       setResetMsg("");
                       if (!email.trim()) {
-                        setError(
-                          locale === "en"
-                            ? "Enter your email address above first."
-                            : "ಮೊದಲು ಮೇಲೆ ನಿಮ್ಮ ಇಮೇಲ್ ವಿಳಾಸವನ್ನು ನಮೂದಿಸಿ."
-                        );
+                        setError(t.auth.enterEmailFirst);
                         return;
                       }
                       try {
                         await resetPassword(email);
-                        setResetMsg(
-                          locale === "en"
-                            ? "Password reset email sent. Check your inbox."
-                            : "ಪಾಸ್‌ವರ್ಡ್ ಮರುಹೊಂದಿಸುವ ಇಮೇಲ್ ಕಳುಹಿಸಲಾಗಿದೆ."
-                        );
+                        setResetMsg(t.auth.resetEmailSent);
                       } catch {
                         setError(t.common.errorGeneric);
                       }
                     }}
                     className="text-xs font-medium text-[#a65e45] hover:underline cursor-pointer"
                   >
-                    {locale === "en" ? "Forgot password?" : "ಪಾಸ್‌ವರ್ಡ್ ಮರೆತಿರಾ?"}
+                    {t.auth.forgotPassword}
                   </button>
                 </div>
                 {resetMsg && (
@@ -214,7 +204,7 @@ export default function LoginPage() {
               <div className="relative flex items-center py-1">
                 <div className="flex-grow border-t border-[#dcd4c4]" />
                 <span className="mx-3 text-xs uppercase text-[#77746d]">
-                  {locale === "en" ? "or" : "ಅಥವಾ"}
+                  {t.auth.orDivider}
                 </span>
                 <div className="flex-grow border-t border-[#dcd4c4]" />
               </div>

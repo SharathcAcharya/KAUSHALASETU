@@ -5,6 +5,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from "react";
 import {
@@ -23,6 +24,7 @@ import {
 } from "@/lib/auth/firebase-client";
 import type { UserRole } from "@/lib/db/collections";
 import type { Locale } from "@/lib/i18n";
+import { useHydrated } from "@/lib/hooks/use-hydrated";
 
 export interface AppUser {
   id: string;
@@ -47,6 +49,7 @@ interface AuthContextValue {
   appUser: AppUser | null;
   status: AuthStatus;
   loading: boolean;
+  sessionError: string | null;
   firebaseConfigured: boolean;
   signInWithGoogle: () => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
@@ -66,6 +69,7 @@ const AuthContext = createContext<AuthContextValue>({
   appUser: null,
   status: "loading",
   loading: true,
+  sessionError: null,
   firebaseConfigured: false,
   signInWithGoogle: async () => {},
   signInWithEmail: async () => {},
@@ -77,50 +81,88 @@ const AuthContext = createContext<AuthContextValue>({
 });
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const hydrated = useHydrated();
   const firebaseConfigured = isFirebaseClientConfigured();
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [appUser, setAppUser] = useState<AppUser | null>(null);
-  const [loading, setLoading] = useState(firebaseConfigured);
+  // Deterministic initial loading state across SSR and initial client hydration.
+  const [loading, setLoading] = useState(true);
+  const [sessionError, setSessionError] = useState<string | null>(null);
+  const activeUidRef = useRef<string | null>(null);
 
-  const syncWithBackend = useCallback(async (fbUser: FirebaseUser) => {
-    try {
-      const token = await fbUser.getIdToken();
-      const res = await fetch("/api/auth/session", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({}),
-      });
-      if (res.ok) {
-        const json = await res.json();
-        if (json.ok && json.data?.user) {
+  const syncWithBackend = useCallback(
+    async (fbUser: FirebaseUser, explicitDisplayName?: string) => {
+      const targetUid = fbUser.uid;
+      try {
+        const token = await fbUser.getIdToken();
+        if (activeUidRef.current !== targetUid) return;
+        const res = await fetch("/api/auth/session", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(
+            explicitDisplayName ? { displayName: explicitDisplayName } : {}
+          ),
+        });
+        const json = await res.json().catch(() => null);
+        if (activeUidRef.current !== targetUid) return;
+        if (res.ok && json?.ok && json.data?.user) {
           setAppUser(json.data.user);
+          setSessionError(null);
+        } else {
+          setSessionError(json?.error?.message || "Session sync failed.");
+        }
+      } catch {
+        if (activeUidRef.current === targetUid) {
+          setSessionError("Unable to reach session service.");
         }
       }
-    } catch {
-      // Backend might not be configured yet; keep firebaseUser for graceful UI notice
-    }
-  }, []);
+    },
+    []
+  );
 
   useEffect(() => {
+    let active = true;
+    let eventSeq = 0;
+
     const client = getFirebaseClientAuth();
     if (!client) {
-      return;
+      queueMicrotask(() => {
+        if (!active) return;
+        activeUidRef.current = null;
+        setFirebaseUser(null);
+        setAppUser(null);
+        setLoading(false);
+      });
+      return () => {
+        active = false;
+      };
     }
 
     const unsubscribe = onAuthStateChanged(client.auth, async (user) => {
+      const seq = ++eventSeq;
+      if (!active) return;
+
+      activeUidRef.current = user?.uid ?? null;
       setFirebaseUser(user);
       if (user) {
         await syncWithBackend(user);
       } else {
         setAppUser(null);
+        setSessionError(null);
       }
-      setLoading(false);
+
+      if (active && seq === eventSeq) {
+        setLoading(false);
+      }
     });
 
-    return () => unsubscribe();
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, [syncWithBackend]);
 
   const signInWithGoogle = useCallback(async () => {
@@ -129,6 +171,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error("Firebase client is not configured.");
     }
     const result = await signInWithPopup(client.auth, client.provider);
+    activeUidRef.current = result.user.uid;
     await syncWithBackend(result.user);
   }, [syncWithBackend]);
 
@@ -143,6 +186,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         email.trim(),
         password
       );
+      activeUidRef.current = result.user.uid;
       await syncWithBackend(result.user);
     },
     [syncWithBackend]
@@ -162,7 +206,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (displayName.trim()) {
         await updateProfile(result.user, { displayName: displayName.trim() });
       }
-      await syncWithBackend(result.user);
+      activeUidRef.current = result.user.uid;
+      await syncWithBackend(result.user, displayName.trim() || undefined);
     },
     [syncWithBackend]
   );
@@ -176,12 +221,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    activeUidRef.current = null;
     const client = getFirebaseClientAuth();
     if (client) {
       await firebaseSignOut(client.auth);
     }
     setFirebaseUser(null);
     setAppUser(null);
+    setSessionError(null);
   }, []);
 
   const getIdToken = useCallback(async () => {
@@ -191,11 +238,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refreshProfile = useCallback(async () => {
     if (firebaseUser) {
+      activeUidRef.current = firebaseUser.uid;
       await syncWithBackend(firebaseUser);
     }
   }, [firebaseUser, syncWithBackend]);
 
-  const status: AuthStatus = loading
+  const effectiveLoading = !hydrated || loading;
+  const status: AuthStatus = effectiveLoading
     ? "loading"
     : appUser || firebaseUser
     ? "authenticated"
@@ -207,7 +256,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         firebaseUser,
         appUser,
         status,
-        loading,
+        loading: effectiveLoading,
+        sessionError,
         firebaseConfigured,
         signInWithGoogle,
         signInWithEmail,

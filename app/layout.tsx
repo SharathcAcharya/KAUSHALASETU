@@ -77,11 +77,17 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col bg-[#f5f1e8] text-[#1f211f]">
         <LanguageProvider initialLocale="kn">
           <AuthProvider>
+            <a
+              href="#main-content"
+              className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-[#1f211f] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-[#fcfaf5]"
+            >
+              Skip to main content
+            </a>
             <OnlineStatus />
             <Suspense fallback={<div className="h-[var(--header-height)] border-b border-[#dcd4c4] bg-[#f5f1e8]" />}>
               <Navbar />
             </Suspense>
-            <main className="flex-1">{children}</main>
+            <main id="main-content" className="flex-1">{children}</main>
             <InstallPrompt />
             <Footer />
           </AuthProvider>

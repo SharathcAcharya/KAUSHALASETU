@@ -62,7 +62,7 @@ interface CoordinatorRow {
 }
 
 export default function AdminDashboardPage() {
-  const { t, locale } = useLanguage();
+  const { t } = useLanguage();
   const { appUser, loading, getIdToken } = useAuth();
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [users, setUsers] = useState<AdminUserRow[]>([]);
@@ -241,7 +241,7 @@ export default function AdminDashboardPage() {
             { label: t.dashboard.pendingApprovals, value: stats.pendingApprovals },
             { label: t.dashboard.publicHeritageCount, value: stats.publicHeritageCount },
             { label: t.dashboard.totalEnquiries, value: stats.totalEnquiries },
-            { label: locale === "en" ? "Products" : "ಉತ್ಪನ್ನಗಳು", value: stats.totalProducts },
+            { label: t.products.productsCountLabel, value: stats.totalProducts },
           ].map((s, idx) => (
             <Card key={idx}>
               <CardHeader className="pb-2">
@@ -292,8 +292,8 @@ export default function AdminDashboardPage() {
                         <div>
                           <p className="font-semibold text-sm">{a.name}</p>
                           <p className="text-xs text-[#77746d]">
-                            {a.location}, {a.district} · {a.yearsExperience} yrs ·{" "}
-                            {(a.portfolioPhotos || []).length} photos
+                            {a.location}, {a.district} · {a.yearsExperience} {t.artisans.yearsShort} ·{" "}
+                            {(a.portfolioPhotos || []).length} {t.artisans.photosShort}
                           </p>
                         </div>
                       </div>
@@ -409,10 +409,10 @@ export default function AdminDashboardPage() {
                   <div className="flex flex-wrap gap-1.5 pt-1">
                     <Badge variant="default">{t.roles[u.role]}</Badge>
                     {u.accountType === "retailer" && (
-                      <Badge variant="accent">Retailer</Badge>
+                      <Badge variant="accent">{t.artisans.retailerBadge}</Badge>
                     )}
                     {u.registrationCompleted && (
-                      <Badge variant="success">Onboarded</Badge>
+                      <Badge variant="success">{t.artisans.onboardedBadge}</Badge>
                     )}
                   </div>
                 </div>

@@ -5,25 +5,77 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { Menu, X, LogIn, LogOut, LayoutDashboard } from "lucide-react";
 import { useLanguage } from "@/components/providers/language-provider";
-import { useAuth } from "@/components/providers/auth-provider";
+import { useAuth, type AppUser } from "@/components/providers/auth-provider";
+import { useHydrated } from "@/lib/hooks/use-hydrated";
+import {
+  DEFAULT_LOCALE,
+  getDictionary,
+  type TranslationDictionary,
+} from "@/lib/i18n";
 import { LanguageSelector } from "./language-selector";
+import { NotificationBell } from "./notification-bell";
 import { Button } from "@/components/ui/button";
 import { BrandLogo } from "@/components/brand/brand-logo";
 
+function getDashboardControl(
+  appUser: AppUser | null,
+  dict: TranslationDictionary
+): { href: string; label: string; roleLabel: string | null } {
+  if (!appUser) {
+    return { href: "/dashboard", label: dict.nav.dashboard, roleLabel: null };
+  }
+
+  switch (appUser.role) {
+    case "artisan":
+      return {
+        href:
+          appUser.artisanOnboardingCompleted === false
+            ? "/register/artisan"
+            : "/dashboard/artisan",
+        label: dict.nav.dashboard,
+        roleLabel: dict.roles.artisan,
+      };
+    case "coordinator":
+      return {
+        href: "/dashboard/coordinator",
+        label: dict.nav.dashboard,
+        roleLabel: dict.roles.coordinator,
+      };
+    case "admin":
+      return {
+        href: "/dashboard/admin",
+        label: dict.nav.dashboard,
+        roleLabel: dict.roles.admin,
+      };
+    case "customer":
+    default:
+      return {
+        href: "/dashboard/customer",
+        label: dict.nav.dashboard,
+        roleLabel: dict.roles.customer,
+      };
+  }
+}
+
 export function Navbar() {
   const pathname = usePathname();
+  const hydrated = useHydrated();
   const { t } = useLanguage();
-  const { status, signOut } = useAuth();
+  const { status, appUser, signOut } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  const effectiveT = hydrated ? t : getDictionary(DEFAULT_LOCALE);
+  const effectiveStatus = hydrated ? status : "loading";
+
   const navItems = [
-    { href: "/", label: t.nav.home },
-    { href: "/artisans", label: t.nav.artisans },
-    { href: "/heritage", label: t.nav.heritage },
-    { href: "/enquiries/new", label: t.nav.newEnquiry },
+    { href: "/", label: effectiveT.nav.home },
+    { href: "/artisans", label: effectiveT.nav.artisans },
+    { href: "/heritage", label: effectiveT.nav.heritage },
+    { href: "/enquiries/new", label: effectiveT.nav.newEnquiry },
   ];
 
-  const isLoggedIn = status === "authenticated";
+  const isLoggedIn = effectiveStatus === "authenticated";
+  const dashboardControl = getDashboardControl(appUser, effectiveT);
 
   return (
     <header className="sticky top-0 z-40 border-b border-[#dcd4c4] bg-[#f5f1e8]/95 backdrop-blur-xs">
@@ -63,40 +115,54 @@ export function Navbar() {
             <LanguageSelector compact />
           </div>
 
-          {status === "loading" ? (
+          <NotificationBell />
+
+          {effectiveStatus === "loading" ? (
             <div className="hidden sm:flex items-center gap-2">
-              <div className="h-9 w-20 rounded-md bg-[#ece6da]/70" aria-hidden="true" />
-              <div className="h-9 w-20 rounded-md bg-[#ece6da]/70" aria-hidden="true" />
+              <div className="h-9 w-[88px] rounded-md bg-[#ece6da]/70" aria-hidden="true" />
+              <div className="h-9 w-[88px] rounded-md bg-[#ece6da]/70" aria-hidden="true" />
             </div>
           ) : isLoggedIn ? (
             <div className="hidden sm:flex items-center gap-2">
-              <Link href="/dashboard">
+              <Link
+                href={dashboardControl.href}
+                aria-label={
+                  dashboardControl.roleLabel
+                    ? `${dashboardControl.roleLabel} — ${dashboardControl.label}`
+                    : dashboardControl.label
+                }
+              >
                 <Button variant="secondary" size="sm">
                   <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
-                  {t.nav.dashboard}
+                  {dashboardControl.roleLabel && (
+                    <span className="hidden xl:inline">
+                      {dashboardControl.roleLabel} ·{" "}
+                    </span>
+                  )}
+                  <span>{dashboardControl.label}</span>
                 </Button>
               </Link>
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={() => signOut()}
-                aria-label={t.nav.logout}
+                aria-label={effectiveT.nav.logout}
               >
                 <LogOut className="h-4 w-4" aria-hidden="true" />
-                <span className="hidden xl:inline">{t.nav.logout}</span>
+                <span className="hidden xl:inline">{effectiveT.nav.logout}</span>
               </Button>
             </div>
           ) : (
             <div className="hidden sm:flex items-center gap-2">
               <Link href="/register">
                 <Button variant="outline" size="sm">
-                  {t.nav.register}
+                  {effectiveT.nav.register}
                 </Button>
               </Link>
               <Link href="/login">
                 <Button size="sm">
                   <LogIn className="h-4 w-4" aria-hidden="true" />
-                  {t.nav.login}
+                  {effectiveT.nav.login}
                 </Button>
               </Link>
             </div>
@@ -108,7 +174,7 @@ export function Navbar() {
             className="inline-flex lg:hidden h-11 w-11 items-center justify-center rounded-lg border border-[#e2d8c8] bg-white text-[#1c2536] cursor-pointer"
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-expanded={mobileOpen}
-            aria-label={mobileOpen ? t.nav.close : t.nav.menu}
+            aria-label={mobileOpen ? effectiveT.nav.close : effectiveT.nav.menu}
           >
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
@@ -144,17 +210,22 @@ export function Navbar() {
             })}
           </nav>
           <div className="pt-2 border-t border-[#e2d8c8] flex flex-col gap-2">
-            {status === "loading" ? (
-            <div className="hidden sm:flex items-center gap-2">
-              <div className="h-9 w-20 rounded-md bg-[#ece6da]/70" aria-hidden="true" />
-              <div className="h-9 w-20 rounded-md bg-[#ece6da]/70" aria-hidden="true" />
-            </div>
-          ) : isLoggedIn ? (
+            {effectiveStatus === "loading" ? (
+              <div className="flex flex-col gap-2">
+                <div className="h-10 w-full rounded-md bg-[#ece6da]/70" aria-hidden="true" />
+                <div className="h-10 w-full rounded-md bg-[#ece6da]/70" aria-hidden="true" />
+              </div>
+            ) : isLoggedIn ? (
               <>
-                <Link href="/dashboard" onClick={() => setMobileOpen(false)}>
+                <Link
+                  href={dashboardControl.href}
+                  onClick={() => setMobileOpen(false)}
+                >
                   <Button variant="secondary" className="w-full justify-start">
                     <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
-                    {t.nav.dashboard}
+                    {dashboardControl.roleLabel
+                      ? `${dashboardControl.roleLabel} · ${dashboardControl.label}`
+                      : dashboardControl.label}
                   </Button>
                 </Link>
                 <Button
@@ -166,20 +237,20 @@ export function Navbar() {
                   }}
                 >
                   <LogOut className="h-4 w-4" aria-hidden="true" />
-                  {t.nav.logout}
+                  {effectiveT.nav.logout}
                 </Button>
               </>
             ) : (
               <div className="flex flex-col gap-2">
                 <Link href="/register" onClick={() => setMobileOpen(false)}>
                   <Button variant="outline" className="w-full">
-                    {t.nav.register}
+                    {effectiveT.nav.register}
                   </Button>
                 </Link>
                 <Link href="/login" onClick={() => setMobileOpen(false)}>
                   <Button className="w-full">
                     <LogIn className="h-4 w-4" aria-hidden="true" />
-                    {t.nav.login}
+                    {effectiveT.nav.login}
                   </Button>
                 </Link>
               </div>

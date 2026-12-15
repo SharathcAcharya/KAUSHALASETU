@@ -4,6 +4,7 @@ import { apiError, apiOk } from "@/lib/utils";
 import { AuthError, verifyRequestAuth } from "@/lib/auth/server";
 import { getCollections } from "@/lib/db/collections";
 import { enquiryUpdateSchema } from "@/lib/validators/schemas";
+import { createNotification } from "@/lib/notifications";
 
 export async function PATCH(
   req: NextRequest,
@@ -58,6 +59,19 @@ export async function PATCH(
     }
 
     await cols.enquiries.updateOne({ _id: enquiry._id }, updateOp);
+
+    if (parsed.data.status && enquiry.customerId) {
+      await createNotification({
+        userId: enquiry.customerId,
+        type: "enquiry_status",
+        titleKn: "ವಿಚಾರಣೆಯ ಸ್ಥಿತಿ ನವೀಕರಣ",
+        titleEn: "Enquiry Status Updated",
+        messageKn: `ನಿಮ್ಮ ವಿಚಾರಣೆ (${enquiry.referenceCode}) ಸ್ಥಿತಿ ನವೀಕರಿಸಲಾಗಿದೆ: ${parsed.data.status}`,
+        messageEn: `Your enquiry (${enquiry.referenceCode}) status is now: ${parsed.data.status}.`,
+        link: "/dashboard/customer",
+      });
+    }
+
     return apiOk({ updated: true });
   } catch (err) {
     if (err instanceof AuthError) {

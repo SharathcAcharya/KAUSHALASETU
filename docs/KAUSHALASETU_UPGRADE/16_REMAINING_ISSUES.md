@@ -1,0 +1,11 @@
+# Phase G — Remaining Issues & External Dependencies (`16_REMAINING_ISSUES.md`)
+
+| Issue / Item | Category | Status | Owner / Next Action |
+|---|---|---|---|
+| **1. Live Vercel Production Redeploy (`https://kaushalasetu.vercel.app/`)** | External Deployment | **BLOCKED (External Access Required)** | Push updated codebase to GitHub & verify Vercel Env Vars + `/api/health` `200` + Firebase Authorized Domains. |
+| **2. Real Human Kannada & Tulu Speaker Usability Testing** | Field Usability & i18n | **NOT VERIFIED (Human Review Required)** | Execute [14_REAL_WORLD_USER_TEST_PLAN.md](file:///d:/Projects/KAUSHALASETU/docs/KAUSHALASETU_UPGRADE/14_REAL_WORLD_USER_TEST_PLAN.md) with 5+ Kannada speakers on Chrome Android and finalize [KANNADA_TRANSLATION_GLOSSARY.md](file:///d:/Projects/KAUSHALASETU/docs/KAUSHALASETU_UPGRADE/KANNADA_TRANSLATION_GLOSSARY.md). |
+| **3. Live Google OAuth Popup & Cloudinary Multipart Upload E2E** | Auth & Storage E2E | **IMPLEMENTED BUT NOT FUNCTIONALLY VERIFIED LIVE** | Verified locally (`firebaseAdmin.initialized: true`, `cloudinary.api.ping(): ok`), pending live browser test with test Google account post-deploy. |
+| **4. Vercel Analytics & Speed Insights Dashboard Telemetry** | Telemetry | **NOT VERIFIED (External Access Required)** | Verify incoming pageviews & Web Vitals in Vercel Dashboard after production deploy. |
+| **5. Package Manager Lockfile Alignment & Unused Audit Advisories** | Dependencies | **LOW / MEDIUM** | `packageManager: "pnpm@11.7.0"` coexists with `package-lock.json` (no `pnpm-lock.yaml`). `npm audit --omit=dev` retains 4 transitive `@grpc/grpc-js` high advisories inside `firebase@^13.4.0` (`@firebase/firestore`, unused by KaushalaSetu). |
+| **6. Large Journey Raster Assets (`public/journey/*.jpg`, `brand/*.png`)** | Performance Optimization | **LOW** | `next/image` resizes on demand, though source files remain `650 KB–2.0 MB` each; compressing source assets can further speed up repo clones & first cold CDN fetch. |
+| **7. Post-Pilot Deferred Modules (`reviews`, `services` normalized table)** | Future Roadmap | **DEFERRED BY DESIGN** | Customer order-verified reviews & normalized `services` collection are intentionally deferred to post-pilot Phase 2. |

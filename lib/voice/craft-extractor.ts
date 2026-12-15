@@ -37,7 +37,7 @@ const MATERIAL_PATTERNS: { pattern: RegExp; label: string }[] = [
   { pattern: /\bcopper\b|ತಾಮ್ರ/i, label: "Copper (ತಾಮ್ರ)" },
 ];
 
-function convertKannadaDigits(input: string): string {
+export function convertKannadaDigits(input: string): string {
   const map: Record<string, string> = {
     "೦": "0",
     "೧": "1",

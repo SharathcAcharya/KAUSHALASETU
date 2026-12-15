@@ -5,6 +5,8 @@ import { getCollections } from "@/lib/db/collections";
 import { isDatabaseConfigured } from "@/lib/db/mongodb";
 import { SAMPLE_ARTISANS } from "@/lib/db/seed-data";
 import { AuthError, getOptionalAuth, verifyRequestAuth } from "@/lib/auth/server";
+import { sanitizeArtisanForViewer } from "@/lib/auth/privacy";
+import { createNotification } from "@/lib/notifications";
 import { z } from "zod";
 
 const patchAdminSchema = z.object({
@@ -44,20 +46,19 @@ export async function GET(
       return apiError("NOT_FOUND", "Artisan not found.", 404);
     }
 
+    const viewer = await getOptionalAuth(req);
     const isPublic =
       artisan.visibility === "public" && artisan.approvalStatus === "approved";
+    const isPrivileged = Boolean(
+      viewer &&
+        (viewer.user.role === "admin" ||
+          artisan.userId.equals(viewer.user._id) ||
+          (viewer.user.role === "coordinator" &&
+            artisan.managedByCoordinatorId?.equals(viewer.user._id)))
+    );
 
-    if (!isPublic) {
-      const auth = await getOptionalAuth(req);
-      const canView =
-        auth &&
-        (auth.user.role === "admin" ||
-          artisan.userId.equals(auth.user._id) ||
-          (auth.user.role === "coordinator" &&
-            artisan.managedByCoordinatorId?.equals(auth.user._id)));
-      if (!canView) {
-        return apiError("FORBIDDEN", "This artisan profile is private.", 403);
-      }
+    if (!isPublic && !isPrivileged) {
+      return apiError("FORBIDDEN", "This artisan profile is private.", 403);
     }
 
     const [heritage, products] = await Promise.all([
@@ -66,23 +67,28 @@ export async function GET(
           artisanId: artisan._id,
           visibility: "public",
           approvalStatus: "approved",
+          containsSensitiveInfo: false,
           isArchived: false,
         })
         .sort({ updatedAt: -1 })
         .limit(12)
         .toArray(),
-      cols.products
-        .find({ artisanId: artisan._id, isActive: true })
-        .sort({ createdAt: -1 })
-        .limit(24)
-        .toArray(),
+      isPublic || isPrivileged
+        ? cols.products
+            .find({ artisanId: artisan._id, isActive: true })
+            .sort({ createdAt: -1 })
+            .limit(24)
+            .toArray()
+        : Promise.resolve([]),
     ]);
+
+    const safeArtisan = sanitizeArtisanForViewer(artisan, viewer);
 
     return apiOk({
       artisan: {
-        ...artisan,
-        _id: artisan._id?.toString(),
-        userId: artisan.userId.toString(),
+        ...safeArtisan,
+        _id: safeArtisan._id?.toString(),
+        userId: safeArtisan.userId.toString(),
       },
       heritage: heritage.map((h) => ({
         ...h,
@@ -132,13 +138,32 @@ export async function PATCH(
       );
     }
 
-    const res = await cols.artisans.updateOne(
-      { _id: new ObjectId(id) },
-      { $set: update }
-    );
-
-    if (res.matchedCount === 0) {
+    const targetArtisan = await cols.artisans.findOne({ _id: new ObjectId(id) });
+    if (!targetArtisan) {
       return apiError("NOT_FOUND", "Artisan not found.", 404);
+    }
+
+    await cols.artisans.updateOne({ _id: targetArtisan._id }, { $set: update });
+
+    if (parsed.data.approvalStatus && targetArtisan.userId) {
+      const approved = parsed.data.approvalStatus === "approved";
+      await createNotification({
+        userId: targetArtisan.userId,
+        type: "artisan_approval",
+        titleKn: approved
+          ? "ನಿಮ್ಮ ಕುಶಲಕರ್ಮಿ ಪ್ರೊಫೈಲ್ ಅನುಮೋದಿತವಾಗಿದೆ"
+          : "ಪ್ರೊಫೈಲ್ ಪರಿಶೀಲನೆ ಅಗತ್ಯವಿದೆ",
+        titleEn: approved
+          ? "Your Artisan Profile Is Approved"
+          : "Artisan Profile Update Needed",
+        messageKn: approved
+          ? "ನಿಮ್ಮ ಪ್ರೊಫೈಲ್ ಈಗ ಸಾರ್ವಜನಿಕ ಪಟ್ಟಿಯಲ್ಲಿ ಕಾಣಿಸುತ್ತದೆ ಮತ್ತು ಆರ್ಡರ್‌ಗಳನ್ನು ಸ್ವೀಕರಿಸಬಹುದು."
+          : "ದಯವಿಟ್ಟು ನಿಮ್ಮ ಕುಶಲಕರ್ಮಿ ವಿವರಗಳನ್ನು ಪರಿಶೀಲಿಸಿ ನವೀಕರಿಸಿ.",
+        messageEn: approved
+          ? "Your profile is now live in the public directory and unlocked for orders."
+          : "Please review and update your artisan profile details.",
+        link: "/dashboard/artisan",
+      });
     }
 
     return apiOk({ updated: true, by: auth.user._id.toString() });

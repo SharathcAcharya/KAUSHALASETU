@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useLanguage } from "@/components/providers/language-provider";
 import { useAuth } from "@/components/providers/auth-provider";
+import { useHydrated } from "@/lib/hooks/use-hydrated";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -38,6 +39,7 @@ interface HeritageSummary {
 }
 
 export default function HomePage() {
+  const hydrated = useHydrated();
   const { t, locale } = useLanguage();
   const { status, appUser } = useAuth();
   const router = useRouter();
@@ -76,13 +78,14 @@ export default function HomePage() {
   const otherArtisans = artisans.slice(1, 4);
 
   const authenticatedDashboardHref =
-    status === "authenticated" && appUser
+    hydrated && status === "authenticated" && appUser
       ? appUser.role === "artisan" && !appUser.artisanOnboardingCompleted
         ? "/register/artisan"
         : `/dashboard/${appUser.role}`
       : null;
 
   const artisanCtaHref =
+    hydrated &&
     status === "authenticated" &&
     appUser?.role === "artisan" &&
     appUser.artisanOnboardingCompleted

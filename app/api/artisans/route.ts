@@ -4,8 +4,10 @@ import { apiError, apiOk } from "@/lib/utils";
 import { getCollections, ensureIndexes, type ArtisanDoc } from "@/lib/db/collections";
 import { isDatabaseConfigured } from "@/lib/db/mongodb";
 import { SAMPLE_ARTISANS } from "@/lib/db/seed-data";
-import { AuthError, verifyRequestAuth } from "@/lib/auth/server";
+import { AuthError, getOptionalAuth, verifyRequestAuth } from "@/lib/auth/server";
+import { sanitizeArtisanForViewer } from "@/lib/auth/privacy";
 import { artisanUpsertSchema } from "@/lib/validators/schemas";
+import { checkDurableRateLimit } from "@/lib/rate-limit";
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -61,11 +63,14 @@ export async function GET(req: NextRequest) {
         if (!hay.includes(q)) return false;
       }
       return true;
-    }).map((a, idx) => ({
-      ...a,
-      _id: `sample-artisan-${idx + 1}`,
-      userId: a.userId.toString(),
-    }));
+    }).map((a, idx) => {
+      const sanitized = sanitizeArtisanForViewer(a, null);
+      return {
+        ...sanitized,
+        _id: `sample-artisan-${idx + 1}`,
+        userId: a.userId.toString(),
+      };
+    });
 
     return apiOk({
       artisans: filtered,
@@ -76,6 +81,7 @@ export async function GET(req: NextRequest) {
   }
 
   try {
+    const viewer = await getOptionalAuth(req);
     const cols = await getCollections();
     const filter: Record<string, unknown> = {
       visibility: "public",
@@ -105,16 +111,20 @@ export async function GET(req: NextRequest) {
       .toArray();
 
     return apiOk({
-      artisans: artisans.map((a) => ({
-        ...a,
-        _id: a._id?.toString(),
-        userId: a.userId.toString(),
-      })),
+      artisans: artisans.map((a) => {
+        const sanitized = sanitizeArtisanForViewer(a, viewer);
+        return {
+          ...sanitized,
+          _id: sanitized._id?.toString(),
+          userId: sanitized.userId.toString(),
+        };
+      }),
       total,
       page,
       isFallback: false,
     });
-  } catch {
+  } catch (err) {
+    console.error("[API /artisans GET]", err instanceof Error ? err.message : "Error");
     return apiError("DATABASE_ERROR", "Failed to load artisans.", 500);
   }
 }
@@ -122,6 +132,16 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const auth = await verifyRequestAuth(req);
+    const rl = await checkDurableRateLimit(
+      req,
+      "artisan_upsert",
+      15,
+      60_000,
+      auth.user._id.toString()
+    );
+    if (!rl.allowed) {
+      return apiError("RATE_LIMITED", "Too many requests. Please wait a minute.", 429);
+    }
     const body = await req.json();
     const parsed = artisanUpsertSchema.safeParse(body);
     if (!parsed.success) {
@@ -230,6 +250,17 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    if (
+      auth.user.role === "customer" &&
+      data.confirmBecomeArtisan !== true
+    ) {
+      return apiError(
+        "ONBOARDING_CONFIRMATION_REQUIRED",
+        "Please complete the intentional artisan registration flow to create an artisan profile.",
+        403
+      );
+    }
+
     const newArtisan: ArtisanDoc = {
       userId: auth.user._id,
       name: data.name,
@@ -292,6 +323,7 @@ export async function POST(req: NextRequest) {
     if (err instanceof AuthError) {
       return apiError(err.code, err.message, err.status);
     }
+    console.error("[API /artisans POST]", err instanceof Error ? err.message : "Error");
     return apiError("INTERNAL_ERROR", "Failed to save artisan profile.", 500);
   }
 }

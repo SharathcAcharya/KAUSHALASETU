@@ -58,11 +58,7 @@ export default function CustomerRegisterPage() {
     try {
       if (!isSignedIn) {
         if (password.length < 6) {
-          setError(
-            locale === "en"
-              ? "Password must be at least 6 characters."
-              : "ಪಾಸ್‌ವರ್ಡ್ ಕನಿಷ್ಠ 6 ಅಕ್ಷರಗಳಿರಬೇಕು."
-          );
+          setError(t.auth.passwordMinHelp);
           setSubmitting(false);
           return;
         }
@@ -102,11 +98,7 @@ export default function CustomerRegisterPage() {
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code || "";
       if (code === "auth/email-already-in-use") {
-        setError(
-          locale === "en"
-            ? "This email is already registered. Please sign in on the Login page."
-            : "ಈ ಇಮೇಲ್ ಈಗಾಗಲೇ ನೋಂದಾಯಿತವಾಗಿದೆ. ದಯವಿಟ್ಟು ಲಾಗಿನ್ ಪುಟದಲ್ಲಿ ಪ್ರವೇಶಿಸಿ."
-        );
+        setError(t.auth.emailInUse);
       } else {
         setError(t.common.errorGeneric);
       }
@@ -137,9 +129,7 @@ export default function CustomerRegisterPage() {
           {!isSignedIn && (
             <div className="space-y-3 rounded-md border border-[#dcd4c4] bg-[#f5f1e8] p-4">
               <p className="text-xs font-semibold uppercase tracking-wider text-[#77746d]">
-                {locale === "en"
-                  ? "Quick Sign-Up with Google (or fill email & password below)"
-                  : "Google ಮೂಲಕ ತ್ವರಿತ ನೋಂದಣಿ (ಅಥವಾ ಕೆಳಗೆ ಇಮೇಲ್ ಮತ್ತು ಪಾಸ್‌ವರ್ಡ್ ನಮೂದಿಸಿ)"}
+                {t.auth.googleOrEmailCustomer}
               </p>
               <Button
                 type="button"
@@ -156,29 +146,27 @@ export default function CustomerRegisterPage() {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="mb-1 block text-sm font-medium">
-                {locale === "en" ? "Account Type *" : "ಖಾತೆಯ ವಿಧ *"}
+              <label htmlFor="cust-account-type" className="mb-1 block text-sm font-medium">
+                {t.auth.accountTypeLabel}
               </label>
               <Select
+                id="cust-account-type"
                 value={accountType}
                 onChange={(e) =>
                   setAccountType(e.target.value as "customer" | "retailer")
                 }
               >
-                <option value="customer">
-                  {locale === "en" ? "Customer" : "ಗ್ರಾಹಕರು (Customer)"}
-                </option>
-                <option value="retailer">
-                  {locale === "en" ? "Retailer / Business Buyer" : "ಚಿಲ್ಲರೆ ವ್ಯಾಪಾರಿ (Retailer)"}
-                </option>
+                <option value="customer">{t.auth.customerType}</option>
+                <option value="retailer">{t.auth.retailerType}</option>
               </Select>
             </div>
 
             <div>
-              <label className="mb-1 block text-sm font-medium">
+              <label htmlFor="cust-name" className="mb-1 block text-sm font-medium">
                 {t.enquiries.customerName} *
               </label>
               <Input
+                id="cust-name"
                 required
                 value={displayName || appUser?.displayName || firebaseUser?.displayName || ""}
                 onChange={(e) => setDisplayName(e.target.value)}
@@ -186,8 +174,11 @@ export default function CustomerRegisterPage() {
             </div>
 
             <div>
-              <label className="mb-1 block text-sm font-medium">Email *</label>
+              <label htmlFor="cust-email" className="mb-1 block text-sm font-medium">
+                {t.auth.emailLabel}
+              </label>
               <Input
+                id="cust-email"
                 required
                 type="email"
                 disabled={isSignedIn}
@@ -199,10 +190,11 @@ export default function CustomerRegisterPage() {
 
             {!isSignedIn && (
               <div>
-                <label className="mb-1 block text-sm font-medium">
-                  {locale === "en" ? "Password (min 6 characters) *" : "ಪಾಸ್‌ವರ್ಡ್ (ಕನಿಷ್ಠ 6 ಅಕ್ಷರ) *"}
+                <label htmlFor="cust-password" className="mb-1 block text-sm font-medium">
+                  {t.auth.passwordMinHelp}
                 </label>
                 <Input
+                  id="cust-password"
                   required
                   type="password"
                   minLength={6}

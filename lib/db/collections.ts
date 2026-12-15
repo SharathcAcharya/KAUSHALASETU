@@ -107,6 +107,14 @@ export interface ServiceDoc {
   updatedAt: Date;
 }
 
+export interface HeritageAuditEntry {
+  action: "created" | "edited" | "marked_redacted" | "submitted_for_review" | "approved" | "rejected" | "archived";
+  actorId: ObjectId;
+  actorRole: UserRole;
+  note?: string;
+  at: Date;
+}
+
 export interface HeritageDesignDoc {
   _id?: ObjectId;
   designCode: string;
@@ -126,6 +134,8 @@ export interface HeritageDesignDoc {
   approvalStatus: HeritageApprovalStatus;
   containsSensitiveInfo: boolean;
   redactionNotes?: string;
+  adminFeedback?: string;
+  auditTrail?: HeritageAuditEntry[];
   isArchived: boolean;
   isSample?: boolean;
   createdAt: Date;
@@ -219,6 +229,14 @@ export interface NotificationDoc {
   createdAt: Date;
 }
 
+export interface RateLimitDoc {
+  _id?: ObjectId;
+  key: string;
+  count: number;
+  expireAt: Date;
+  createdAt: Date;
+}
+
 export async function getCollections() {
   const db = await getDb();
   return {
@@ -232,6 +250,7 @@ export async function getCollections() {
     reviews: db.collection<ReviewDoc>("reviews"),
     products: db.collection<ProductDoc>("products"),
     notifications: db.collection<NotificationDoc>("notifications"),
+    rateLimits: db.collection<RateLimitDoc>("rateLimits"),
   };
 }
 
@@ -245,21 +264,27 @@ export async function ensureIndexes(): Promise<void> {
     cols.users.createIndex({ firebaseUid: 1 }, { unique: true }),
     cols.users.createIndex({ email: 1 }),
     cols.artisans.createIndex({ userId: 1 }),
+    cols.artisans.createIndex({ managedByCoordinatorId: 1 }),
     cols.artisans.createIndex({ district: 1, visibility: 1, approvalStatus: 1 }),
     cols.artisans.createIndex({ craftCategories: 1 }),
     cols.artisans.createIndex({ name: "text", nameKn: "text", skills: "text", location: "text" }),
     cols.craftCategories.createIndex({ slug: 1 }, { unique: true }),
     cols.heritageDesigns.createIndex({ designCode: 1 }, { unique: true }),
     cols.heritageDesigns.createIndex({ visibility: 1, approvalStatus: 1, isArchived: 1 }),
+    cols.heritageDesigns.createIndex({ createdBy: 1, isArchived: 1 }),
     cols.heritageDesigns.createIndex({ tags: 1 }),
     cols.enquiries.createIndex({ artisanId: 1, status: 1, createdAt: -1 }),
     cols.enquiries.createIndex({ customerId: 1, createdAt: -1 }),
     cols.orders.createIndex({ orderNumber: 1 }, { unique: true }),
     cols.orders.createIndex({ artisanId: 1, status: 1 }),
+    cols.orders.createIndex({ customerId: 1, createdAt: -1 }),
+    cols.orders.createIndex({ enquiryId: 1 }),
     cols.services.createIndex({ artisanId: 1, categorySlug: 1, isActive: 1 }),
     cols.products.createIndex({ artisanId: 1, isActive: 1, createdAt: -1 }),
     cols.reviews.createIndex({ artisanId: 1, createdAt: -1 }),
     cols.notifications.createIndex({ userId: 1, isRead: 1, createdAt: -1 }),
+    cols.rateLimits.createIndex({ key: 1 }, { unique: true }),
+    cols.rateLimits.createIndex({ expireAt: 1 }, { expireAfterSeconds: 0 }),
   ]);
 
   indexesInitialized = true;

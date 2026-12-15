@@ -50,7 +50,11 @@ export async function verifyRequestAuth(
   try {
     const adminAuth = getFirebaseAdminAuth();
     decoded = await adminAuth.verifyIdToken(token, true);
-  } catch {
+  } catch (err) {
+    console.warn(
+      "[Auth] Firebase token verification failed:",
+      err instanceof Error ? err.message : "Unknown error"
+    );
     throw new AuthError("INVALID_TOKEN", "Session expired or invalid token.", 401);
   }
 
