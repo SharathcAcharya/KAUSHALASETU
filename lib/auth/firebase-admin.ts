@@ -50,6 +50,12 @@ function cleanEnvValue(value: string | undefined): string {
 }
 
 function sanitizeNodeErrorCode(err: unknown): string | undefined {
+  const msg = err instanceof Error ? err.message : "";
+  if (/SlowBuffer|reading 'prototype'/i.test(msg)) return "SLOW_BUFFER_MISSING";
+  if (/ERR_REQUIRE_ESM/i.test(msg)) return "ERR_REQUIRE_ESM";
+  if (/Cannot find module|MODULE_NOT_FOUND/i.test(msg)) return "MODULE_NOT_FOUND";
+  if (/Failed to load external module/i.test(msg)) return "EXTERNAL_MODULE_LOAD_ERROR";
+
   const raw =
     err && typeof err === "object" && "code" in err
       ? String((err as { code: unknown }).code)
