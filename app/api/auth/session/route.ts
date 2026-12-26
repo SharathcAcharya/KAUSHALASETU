@@ -144,9 +144,21 @@ export async function POST(req: NextRequest) {
       updatedAt: now,
     };
 
-    const insertResult = await cols.users.insertOne(newUser);
-    newUser._id = insertResult.insertedId;
-    return apiOk({ user: await buildSessionUser(newUser) }, 201);
+    try {
+      const insertResult = await cols.users.insertOne(newUser);
+      newUser._id = insertResult.insertedId;
+      return apiOk({ user: await buildSessionUser(newUser) }, 201);
+    } catch (insertErr: unknown) {
+      const mongoCode = (insertErr as { code?: number })?.code;
+      if (mongoCode === 11000) {
+        // Concurrent session sync for the same Firebase UID (e.g. email/password signup).
+        const raced = await cols.users.findOne({ firebaseUid: decoded.uid });
+        if (raced) {
+          return apiOk({ user: await buildSessionUser(raced) });
+        }
+      }
+      throw insertErr;
+    }
   } catch (err) {
     console.error("[API /auth/session POST]", err instanceof Error ? err.message : "Error");
     return apiError("DATABASE_ERROR", "Could not sync user session.", 500);

@@ -176,31 +176,30 @@ export async function POST(req: NextRequest) {
         return apiError("FORBIDDEN", "Not authorised to edit this artisan profile.", 403);
       }
 
-      await cols.artisans.updateOne(
-        { _id: targetId },
-        {
-          $set: {
-            name: data.name,
-            nameKn: data.nameKn,
-            profilePhoto: data.profilePhoto || "",
-            location: data.location,
-            district: data.district,
-            state: data.state,
-            preferredLanguage: data.preferredLanguage,
-            yearsExperience: data.yearsExperience,
-            craftCategories: data.craftCategories,
-            skills: data.skills,
-            servicesOffered: data.servicesOffered,
-            bio: data.bio,
-            bioKn: data.bioKn,
-            portfolioPhotos: data.portfolioPhotos,
-            contactPreferences: data.contactPreferences,
-            availability: data.availability,
-            visibility: data.visibility,
-            updatedAt: now,
-          },
-        }
-      );
+      const updateSet: Record<string, unknown> = {
+        name: data.name,
+        nameKn: data.nameKn,
+        location: data.location,
+        district: data.district,
+        state: data.state,
+        preferredLanguage: data.preferredLanguage,
+        yearsExperience: data.yearsExperience,
+        craftCategories: data.craftCategories,
+        skills: data.skills,
+        servicesOffered: data.servicesOffered,
+        bio: data.bio,
+        bioKn: data.bioKn,
+        portfolioPhotos: data.portfolioPhotos,
+        contactPreferences: data.contactPreferences,
+        availability: data.availability,
+        visibility: data.visibility,
+        updatedAt: now,
+      };
+      if (data.profilePhoto !== undefined) {
+        updateSet.profilePhoto = data.profilePhoto;
+      }
+
+      await cols.artisans.updateOne({ _id: targetId }, { $set: updateSet });
 
       const updated = await cols.artisans.findOne({ _id: targetId });
       return apiOk({
@@ -215,31 +214,30 @@ export async function POST(req: NextRequest) {
     // Create or update current user's own artisan profile
     const existingOwn = await cols.artisans.findOne({ userId: auth.user._id });
     if (existingOwn) {
-      await cols.artisans.updateOne(
-        { _id: existingOwn._id },
-        {
-          $set: {
-            name: data.name,
-            nameKn: data.nameKn,
-            profilePhoto: data.profilePhoto || "",
-            location: data.location,
-            district: data.district,
-            state: data.state,
-            preferredLanguage: data.preferredLanguage,
-            yearsExperience: data.yearsExperience,
-            craftCategories: data.craftCategories,
-            skills: data.skills,
-            servicesOffered: data.servicesOffered,
-            bio: data.bio,
-            bioKn: data.bioKn,
-            portfolioPhotos: data.portfolioPhotos,
-            contactPreferences: data.contactPreferences,
-            availability: data.availability,
-            visibility: data.visibility,
-            updatedAt: now,
-          },
-        }
-      );
+      const updateSet: Record<string, unknown> = {
+        name: data.name,
+        nameKn: data.nameKn,
+        location: data.location,
+        district: data.district,
+        state: data.state,
+        preferredLanguage: data.preferredLanguage,
+        yearsExperience: data.yearsExperience,
+        craftCategories: data.craftCategories,
+        skills: data.skills,
+        servicesOffered: data.servicesOffered,
+        bio: data.bio,
+        bioKn: data.bioKn,
+        portfolioPhotos: data.portfolioPhotos,
+        contactPreferences: data.contactPreferences,
+        availability: data.availability,
+        visibility: data.visibility,
+        updatedAt: now,
+      };
+      if (data.profilePhoto !== undefined) {
+        updateSet.profilePhoto = data.profilePhoto;
+      }
+
+      await cols.artisans.updateOne({ _id: existingOwn._id }, { $set: updateSet });
       const updated = await cols.artisans.findOne({ _id: existingOwn._id });
       return apiOk({
         artisan: {

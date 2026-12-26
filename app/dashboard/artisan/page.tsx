@@ -133,7 +133,9 @@ export default function ArtisanDashboardPage() {
   const [saveMsg, setSaveMsg] = useState("");
   const [saving, setSaving] = useState(false);
 
-  // New Product form state
+  // New / Edit Product form state
+  const [editingProductId, setEditingProductId] = useState<string | null>(null);
+  const [prodMsg, setProdMsg] = useState("");
   const [prodName, setProdName] = useState("");
   const [prodNameKn, setProdNameKn] = useState("");
   const [prodCategory, setProdCategory] = useState("goldsmith");
@@ -229,7 +231,10 @@ export default function ArtisanDashboardPage() {
     e.preventDefault();
     setSaveMsg("");
     const token = await getIdToken();
-    if (!token) return;
+    if (!token) {
+      setSaveMsg(t.common.authRequired);
+      return;
+    }
 
     setSaving(true);
     try {
@@ -361,12 +366,43 @@ export default function ArtisanDashboardPage() {
     loadData();
   };
 
+  const resetProductForm = () => {
+    setEditingProductId(null);
+    setProdName("");
+    setProdNameKn("");
+    setProdCategory("goldsmith");
+    setProdDesc("");
+    setProdMaterial("");
+    setProdPriceNote("");
+    setProdImages([]);
+  };
+
+  const handleStartEditProduct = (prod: ProductItem) => {
+    setProdMsg("");
+    setEditingProductId(prod._id);
+    setProdName(prod.name);
+    setProdNameKn(prod.nameKn || "");
+    setProdCategory(prod.craftCategory || "goldsmith");
+    setProdDesc(prod.description || "");
+    setProdMaterial(prod.materialDetails || "");
+    setProdPriceNote(prod.priceNote || "");
+    setProdImages(Array.isArray(prod.images) ? prod.images : []);
+  };
+
   const handleCreateProduct = async (e: React.FormEvent) => {
     e.preventDefault();
+    setProdMsg("");
     const token = await getIdToken();
-    if (!token) return;
-    const res = await fetch("/api/products", {
-      method: "POST",
+    if (!token) {
+      setProdMsg(t.common.authRequired);
+      return;
+    }
+    const endpoint = editingProductId
+      ? `/api/products/${editingProductId}`
+      : "/api/products";
+    const method = editingProductId ? "PATCH" : "POST";
+    const res = await fetch(endpoint, {
+      method,
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
@@ -382,14 +418,17 @@ export default function ArtisanDashboardPage() {
         isCustomisable: true,
       }),
     });
-    if (res.ok) {
-      setProdName("");
-      setProdNameKn("");
-      setProdDesc("");
-      setProdMaterial("");
-      setProdPriceNote("");
-      setProdImages([]);
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.ok) {
+      resetProductForm();
+      setProdMsg(t.common.successSaved);
       loadData();
+    } else if (res.status === 401) {
+      setProdMsg(t.common.sessionExpired);
+    } else if (res.status === 403) {
+      setProdMsg(t.common.permissionDenied);
+    } else {
+      setProdMsg(json?.error?.message || t.common.errorGeneric);
     }
   };
 
@@ -852,6 +891,16 @@ export default function ArtisanDashboardPage() {
                       <div key={idx} className="relative">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img src={u} alt="" className="h-16 w-16 rounded-sm object-cover border border-[#dcd4c4]" />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setProdImages((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          aria-label={t.common.removeImage}
+                          className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#b42318] text-white cursor-pointer"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
                       </div>
                     ))}
                   </div>
@@ -862,9 +911,27 @@ export default function ArtisanDashboardPage() {
                   onUploaded={(url) => setProdImages((prev) => [...prev, url])}
                 />
               </div>
-              <Button type="submit" size="sm">
-                {t.common.save}
-              </Button>
+              {prodMsg && (
+                <p className="text-xs font-medium text-[#9e4f28]">{prodMsg}</p>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" size="sm">
+                  {t.common.save}
+                </Button>
+                {editingProductId && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      resetProductForm();
+                      setProdMsg("");
+                    }}
+                  >
+                    {t.common.cancel}
+                  </Button>
+                )}
+              </div>
             </form>
 
             {products.length > 0 && (
@@ -886,13 +953,22 @@ export default function ArtisanDashboardPage() {
                       <p className="font-semibold text-sm">
                         {locale !== "en" && prod.nameKn ? prod.nameKn : prod.name}
                       </p>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteProduct(prod._id)}
-                        className="text-xs text-[#a82c24] hover:underline cursor-pointer"
-                      >
-                        {t.common.delete}
-                      </button>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleStartEditProduct(prod)}
+                          className="text-xs text-[#1f211f] hover:underline cursor-pointer"
+                        >
+                          {t.common.edit}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteProduct(prod._id)}
+                          className="text-xs text-[#a82c24] hover:underline cursor-pointer"
+                        >
+                          {t.common.delete}
+                        </button>
+                      </div>
                     </div>
                     <p className="text-xs text-[#77746d]">{prod.description}</p>
                   </div>

@@ -158,6 +158,7 @@ vi.mock("@/lib/auth/server", () => {
 
 import { POST as postArtisan } from "@/app/api/artisans/route";
 import { GET as getProducts } from "@/app/api/products/route";
+import { PATCH as patchProduct } from "@/app/api/products/[id]/route";
 import { GET as getOrders, POST as postOrder } from "@/app/api/orders/route";
 import { PATCH as patchHeritage } from "@/app/api/heritage/[id]/route";
 import { GET as getNotifications } from "@/app/api/notifications/route";
@@ -343,5 +344,113 @@ describe("API Route Integration & RBAC", () => {
 
     const uRes = await postUpload(new NextRequest("http://localhost/api/upload", { method: "POST" }));
     expect(uRes.status).toBe(401);
+  });
+
+  it("enforces upload role permissions (customer blocked on products 403) and returns 413 for oversized files", async () => {
+    const prevCloud = {
+      name: process.env.CLOUDINARY_CLOUD_NAME,
+      key: process.env.CLOUDINARY_API_KEY,
+      secret: process.env.CLOUDINARY_API_SECRET,
+    };
+    process.env.CLOUDINARY_CLOUD_NAME = "test-cloud";
+    process.env.CLOUDINARY_API_KEY = "test-key";
+    process.env.CLOUDINARY_API_SECRET = "test-secret";
+
+    try {
+      const customerId = new ObjectId();
+      setActor(customerId, "customer");
+      const custForm = new FormData();
+      custForm.append("folder", "products");
+      custForm.append(
+        "file",
+        new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0])], "p.jpg", {
+          type: "image/jpeg",
+        })
+      );
+      const custReq = new NextRequest("http://localhost/api/upload", { method: "POST" });
+      vi.spyOn(custReq, "formData").mockResolvedValue(custForm);
+      const custRes = await postUpload(custReq);
+      expect(custRes.status).toBe(403);
+
+      const artisanId = new ObjectId();
+      setActor(artisanId, "artisan");
+      const bigBytes = new Uint8Array(5 * 1024 * 1024 + 10);
+      const bigForm = new FormData();
+      bigForm.append("folder", "products");
+      bigForm.append("file", new File([bigBytes], "huge.jpg", { type: "image/jpeg" }));
+      const bigReq = new NextRequest("http://localhost/api/upload", { method: "POST" });
+      vi.spyOn(bigReq, "formData").mockResolvedValue(bigForm);
+      const bigRes = await postUpload(bigReq);
+      expect(bigRes.status).toBe(413);
+    } finally {
+      process.env.CLOUDINARY_CLOUD_NAME = prevCloud.name;
+      process.env.CLOUDINARY_API_KEY = prevCloud.key;
+      process.env.CLOUDINARY_API_SECRET = prevCloud.secret;
+    }
+  });
+
+  it("enforces ownership on PATCH /api/products/[id]", async () => {
+    const ownerUserId = new ObjectId();
+    const otherUserId = new ObjectId();
+    const ownerArtisanId = new ObjectId();
+    const prodId = new ObjectId();
+
+    state.artisans.push({
+      _id: ownerArtisanId,
+      userId: ownerUserId,
+      name: "Owner Goldsmith",
+      approvalStatus: "approved",
+      visibility: "public",
+    });
+    state.products.push({
+      _id: prodId,
+      artisanId: ownerArtisanId,
+      name: "Mallige Sara",
+      craftCategory: "goldsmith",
+      description: "Traditional necklace",
+      images: ["https://res.cloudinary.com/demo/image/upload/v1/old.jpg"],
+      isCustomisable: true,
+      isActive: true,
+    });
+
+    // Guest -> 401
+    state.authUser = null;
+    const guestRes = await patchProduct(
+      new NextRequest(`http://localhost/api/products/${prodId.toString()}`, {
+        method: "PATCH",
+        body: JSON.stringify({ name: "Hack" }),
+      }),
+      { params: Promise.resolve({ id: prodId.toString() }) }
+    );
+    expect(guestRes.status).toBe(401);
+
+    // Other artisan -> 403
+    setActor(otherUserId, "artisan");
+    const otherRes = await patchProduct(
+      new NextRequest(`http://localhost/api/products/${prodId.toString()}`, {
+        method: "PATCH",
+        body: JSON.stringify({ name: "Hijack" }),
+      }),
+      { params: Promise.resolve({ id: prodId.toString() }) }
+    );
+    expect(otherRes.status).toBe(403);
+
+    // Owner artisan -> 200 and preserves existing fields when updating images
+    setActor(ownerUserId, "artisan");
+    const okRes = await patchProduct(
+      new NextRequest(`http://localhost/api/products/${prodId.toString()}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          images: ["https://res.cloudinary.com/demo/image/upload/v1/new.jpg"],
+        }),
+      }),
+      { params: Promise.resolve({ id: prodId.toString() }) }
+    );
+    expect(okRes.status).toBe(200);
+    const json = await okRes.json();
+    expect(json.data.product.name).toBe("Mallige Sara");
+    expect(json.data.product.images).toEqual([
+      "https://res.cloudinary.com/demo/image/upload/v1/new.jpg",
+    ]);
   });
 });

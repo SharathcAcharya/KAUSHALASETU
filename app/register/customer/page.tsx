@@ -21,6 +21,7 @@ export default function CustomerRegisterPage() {
     signInWithGoogle,
     signUpWithEmail,
     getIdToken,
+    ensureSession,
     refreshProfile,
   } = useAuth();
   const router = useRouter();
@@ -62,10 +63,17 @@ export default function CustomerRegisterPage() {
           setSubmitting(false);
           return;
         }
-        await signUpWithEmail(email, password, displayName);
+        const syncedUser = await signUpWithEmail(email, password, displayName);
+        if (!syncedUser) {
+          await ensureSession(true);
+        }
       }
 
-      const token = await getIdToken();
+      let token = await getIdToken();
+      if (!token) {
+        const synced = await ensureSession(true);
+        token = synced?.token ?? null;
+      }
       if (!token) {
         setError(t.common.authRequired);
         setSubmitting(false);

@@ -63,6 +63,7 @@ export default function ArtisanRegisterPage() {
     signInWithGoogle,
     signUpWithEmail,
     getIdToken,
+    ensureSession,
     refreshProfile,
   } = useAuth();
   const router = useRouter();
@@ -309,10 +310,17 @@ export default function ArtisanRegisterPage() {
           setSubmitting(false);
           return;
         }
-        await signUpWithEmail(email, password, name);
+        const syncedUser = await signUpWithEmail(email, password, name);
+        if (!syncedUser) {
+          await ensureSession(true);
+        }
       }
 
-      const token = await getIdToken();
+      let token = await getIdToken();
+      if (!token) {
+        const synced = await ensureSession(true);
+        token = synced?.token ?? null;
+      }
       if (!token) {
         setError(t.common.authRequired);
         setSubmitting(false);

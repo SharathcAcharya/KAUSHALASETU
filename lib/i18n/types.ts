@@ -59,9 +59,14 @@ export interface TranslationDictionary {
     removeImage: string;
     invalidFileType: string;
     fileTooLarge: string;
+    invalidImage: string;
+    uploadSuccess: string;
+    uploadFailed: string;
     successSaved: string;
     errorGeneric: string;
     authRequired: string;
+    sessionExpired: string;
+    permissionDenied: string;
     unauthorized: string;
     configNotice: string;
   };

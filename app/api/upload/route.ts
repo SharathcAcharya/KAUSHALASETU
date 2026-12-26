@@ -105,7 +105,7 @@ export async function POST(req: NextRequest) {
       return apiError(
         "FILE_TOO_LARGE",
         "Image must be between 1 byte and 5 MB.",
-        400
+        file.size > MAX_FILE_SIZE_BYTES ? 413 : 400
       );
     }
 
@@ -163,10 +163,6 @@ export async function POST(req: NextRequest) {
       return apiError(err.code, err.message, err.status);
     }
     console.error("[API /upload POST]", err instanceof Error ? err.message : "Error");
-    const msg =
-      err && typeof err === "object" && "message" in err
-        ? String((err as { message: unknown }).message)
-        : "Could not upload image. Please try again.";
     const status =
       err && typeof err === "object" && "http_code" in err
         ? Number((err as { http_code: unknown }).http_code) || 500
@@ -175,8 +171,8 @@ export async function POST(req: NextRequest) {
       status === 403 ? "CLOUDINARY_PERMISSION_DENIED" : "UPLOAD_ERROR";
     const friendlyMsg =
       status === 403
-        ? "Cloudinary API key in .env lacks upload ('create') permission. Generate a full Programmable Media API key in Cloudinary Console -> Settings -> Access Keys."
-        : msg;
-    return apiError(code, friendlyMsg, status);
+        ? "Image storage upload permission denied."
+        : "Unable to upload the image. Please try again.";
+    return apiError(code, friendlyMsg, status === 403 ? 502 : status);
   }
 }

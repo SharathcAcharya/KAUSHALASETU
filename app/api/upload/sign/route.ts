@@ -8,7 +8,7 @@ const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 
 const signSchema = z.object({
-  folder: z.enum(["artisans", "profiles", "portfolios", "heritage", "enquiries"]),
+  folder: z.enum(["artisans", "profiles", "portfolios", "products", "heritage", "enquiries"]),
   fileType: z.enum(ALLOWED_TYPES),
   fileSize: z.number().int().positive().max(MAX_FILE_SIZE_BYTES),
 });
@@ -41,12 +41,12 @@ export async function POST(req: NextRequest) {
     }
 
     if (
-      (parsed.data.folder === "heritage") &&
+      (parsed.data.folder === "heritage" || parsed.data.folder === "products") &&
       !["artisan", "coordinator", "admin"].includes(auth.user.role)
     ) {
       return apiError(
         "FORBIDDEN",
-        "Only artisans, coordinators, or administrators can upload heritage images.",
+        "Only artisans, coordinators, or administrators can upload to this folder.",
         403
       );
     }
