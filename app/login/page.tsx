@@ -18,10 +18,12 @@ export default function LoginPage() {
     appUser,
     firebaseUser,
     loading,
+    sessionError,
     firebaseConfigured,
     signInWithGoogle,
     signInWithEmail,
     resetPassword,
+    refreshProfile,
     signOut,
   } = useAuth();
   const [email, setEmail] = useState("");
@@ -46,8 +48,20 @@ export default function LoginPage() {
     setSigningIn(true);
     try {
       await signInWithGoogle();
-    } catch {
-      setError(t.common.errorGeneric);
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code || "";
+      if (code === "auth/popup-blocked") {
+        setError(t.auth.popupBlocked);
+      } else if (
+        code === "auth/popup-closed-by-user" ||
+        code === "auth/cancelled-popup-request"
+      ) {
+        setError(t.auth.popupClosed);
+      } else if (code === "auth/unauthorized-domain") {
+        setError(t.auth.unauthorizedDomain);
+      } else {
+        setError(t.auth.authServiceUnavailable);
+      }
     } finally {
       setSigningIn(false);
     }
@@ -121,13 +135,32 @@ export default function LoginPage() {
                 )}
               </div>
 
-              <div className="flex flex-col sm:flex-row gap-2">
-                <Link href="/dashboard" className="flex-1">
-                  <Button className="w-full">
-                    <LayoutDashboard className="h-4 w-4" />
-                    {t.auth.goToDashboard}
+              {!appUser && sessionError && (
+                <div
+                  role="alert"
+                  className="rounded-lg border border-[#b42318]/30 bg-[#fee4e2] p-3 text-sm text-[#911c13] space-y-2"
+                >
+                  <p>{t.auth.authServiceUnavailable}</p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void refreshProfile()}
+                  >
+                    {t.common.retry}
                   </Button>
-                </Link>
+                </div>
+              )}
+
+              <div className="flex flex-col sm:flex-row gap-2">
+                {appUser && (
+                  <Link href="/dashboard" className="flex-1">
+                    <Button className="w-full">
+                      <LayoutDashboard className="h-4 w-4" />
+                      {t.auth.goToDashboard}
+                    </Button>
+                  </Link>
+                )}
                 <Button variant="outline" onClick={() => signOut()}>
                   {t.nav.logout}
                 </Button>

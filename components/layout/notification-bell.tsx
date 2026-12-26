@@ -22,15 +22,15 @@ export interface NotificationItem {
 
 export function NotificationBell() {
   const hydrated = useHydrated();
-  const { status, appUser, firebaseUser, getIdToken } = useAuth();
+  const { status, appUser, getIdToken } = useAuth();
   const { t, locale } = useLanguage();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
 
   const activeUserKey =
-    hydrated && status === "authenticated"
-      ? appUser?.id || firebaseUser?.uid || null
+    hydrated && status === "authenticated" && appUser?.id
+      ? appUser.id
       : null;
   const latestUserKeyRef = useRef<string | null>(null);
 

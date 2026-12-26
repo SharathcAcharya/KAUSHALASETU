@@ -8,7 +8,7 @@ import { useLanguage } from "@/components/providers/language-provider";
 import { Button } from "@/components/ui/button";
 
 export default function DashboardHubPage() {
-  const { appUser, loading } = useAuth();
+  const { appUser, firebaseUser, loading, sessionError, refreshProfile, signOut } = useAuth();
   const { t } = useLanguage();
   const router = useRouter();
 
@@ -26,6 +26,18 @@ export default function DashboardHubPage() {
     return (
       <div className="mx-auto max-w-3xl px-4 py-16 text-center text-[#546070]">
         {t.common.loading}
+      </div>
+    );
+  }
+
+  if (!appUser && firebaseUser && sessionError) {
+    return (
+      <div className="mx-auto max-w-xl px-4 py-16 text-center space-y-4">
+        <p className="text-base text-[#8a231c]">{t.auth.authServiceUnavailable}</p>
+        <div className="flex justify-center gap-3">
+          <Button onClick={() => void refreshProfile()}>{t.common.retry}</Button>
+          <Button variant="outline" onClick={() => void signOut()}>{t.nav.logout}</Button>
+        </div>
       </div>
     );
   }

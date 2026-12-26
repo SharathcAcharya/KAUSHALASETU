@@ -1,5 +1,9 @@
 import { NextRequest } from "next/server";
-import { getFirebaseAdminAuth, isFirebaseAdminConfigured } from "./firebase-admin";
+import {
+  FirebaseAdminInitError,
+  getFirebaseAdminAuth,
+  isFirebaseAdminConfigured,
+} from "./firebase-admin";
 import { getCollections, type UserDoc, type UserRole } from "@/lib/db/collections";
 import { isDatabaseConfigured } from "@/lib/db/mongodb";
 
@@ -46,9 +50,24 @@ export async function verifyRequestAuth(
     throw new AuthError("UNAUTHENTICATED", "Missing authentication token.", 401);
   }
 
+  let adminAuth;
+  try {
+    adminAuth = getFirebaseAdminAuth();
+  } catch (initErr) {
+    const code =
+      initErr instanceof FirebaseAdminInitError
+        ? initErr.code
+        : "FIREBASE_ADMIN_INIT_FAILED";
+    console.error("[Auth] Firebase Admin unavailable:", code);
+    throw new AuthError(
+      code,
+      "Authentication service is temporarily unavailable.",
+      503
+    );
+  }
+
   let decoded;
   try {
-    const adminAuth = getFirebaseAdminAuth();
     decoded = await adminAuth.verifyIdToken(token, true);
   } catch (err) {
     console.warn(

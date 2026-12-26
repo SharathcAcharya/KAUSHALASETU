@@ -67,6 +67,7 @@ export interface TranslationDictionary {
     authRequired: string;
     sessionExpired: string;
     permissionDenied: string;
+    adminServiceUnavailable: string;
     unauthorized: string;
     configNotice: string;
   };
@@ -388,6 +389,10 @@ export interface TranslationDictionary {
     emailInUse: string;
     enterEmailFirst: string;
     resetEmailSent: string;
+    authServiceUnavailable: string;
+    popupBlocked: string;
+    popupClosed: string;
+    unauthorizedDomain: string;
     accountTypeLabel: string;
     customerType: string;
     retailerType: string;

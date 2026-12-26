@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Search } from "lucide-react";
 import { useLanguage } from "@/components/providers/language-provider";
@@ -63,7 +64,8 @@ interface CoordinatorRow {
 
 export default function AdminDashboardPage() {
   const { t } = useLanguage();
-  const { appUser, loading, getIdToken } = useAuth();
+  const { appUser, firebaseUser, loading, sessionError, getIdToken, refreshProfile } = useAuth();
+  const router = useRouter();
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [users, setUsers] = useState<AdminUserRow[]>([]);
   const [artisans, setArtisans] = useState<AdminArtisanRow[]>([]);
@@ -81,17 +83,36 @@ export default function AdminDashboardPage() {
       const res = await fetch(`/api/admin/stats?${sp.toString()}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      const json = await res.json();
-      if (json.ok) {
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.ok) {
         setStats(json.data.stats);
         setUsers(json.data.users || []);
         setArtisans(json.data.artisans || []);
         setCoordinators(json.data.coordinators || []);
         setPendingHeritage(json.data.pendingHeritage || []);
+      } else if (res.status === 503) {
+        setActionMsg(t.common.adminServiceUnavailable);
+      } else if (res.status === 401) {
+        setActionMsg(t.common.sessionExpired);
+      } else if (res.status === 403) {
+        setActionMsg(t.common.permissionDenied);
+      } else {
+        setActionMsg(json?.error?.message || t.common.adminServiceUnavailable);
       }
     },
-    [getIdToken]
+    [
+      getIdToken,
+      t.common.adminServiceUnavailable,
+      t.common.permissionDenied,
+      t.common.sessionExpired,
+    ]
   );
+
+  useEffect(() => {
+    if (!loading && !firebaseUser && !appUser) {
+      router.replace("/login");
+    }
+  }, [loading, firebaseUser, appUser, router]);
 
   useEffect(() => {
     if (appUser?.role === "admin") {
@@ -177,10 +198,35 @@ export default function AdminDashboardPage() {
     return <div className="p-12 text-center">{t.common.loading}</div>;
   }
 
-  if (!appUser || appUser.role !== "admin") {
+  if (!appUser && firebaseUser && sessionError) {
     return (
       <div className="mx-auto max-w-xl px-4 py-12 text-center space-y-4">
-        <p>{t.common.unauthorized}</p>
+        <p className="text-[#8a231c]">{t.common.adminServiceUnavailable}</p>
+        <div className="flex justify-center gap-3">
+          <Button onClick={() => void refreshProfile()}>{t.common.retry}</Button>
+          <Link href="/login">
+            <Button variant="outline">{t.nav.login}</Button>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (!appUser) {
+    return (
+      <div className="mx-auto max-w-xl px-4 py-12 text-center space-y-4">
+        <p>{t.common.authRequired}</p>
+        <Link href="/login">
+          <Button>{t.nav.login}</Button>
+        </Link>
+      </div>
+    );
+  }
+
+  if (appUser.role !== "admin") {
+    return (
+      <div className="mx-auto max-w-xl px-4 py-12 text-center space-y-4">
+        <p>{t.common.permissionDenied}</p>
         <Link href="/dashboard">
           <Button variant="outline">{t.common.back}</Button>
         </Link>
