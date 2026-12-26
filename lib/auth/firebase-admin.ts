@@ -10,11 +10,13 @@ export type FirebaseAdminErrorCode =
 
 export class FirebaseAdminInitError extends Error {
   code: FirebaseAdminErrorCode;
+  detailCode?: string;
 
-  constructor(code: FirebaseAdminErrorCode, message: string) {
+  constructor(code: FirebaseAdminErrorCode, message: string, detailCode?: string) {
     super(message);
     this.name = "FirebaseAdminInitError";
     this.code = code;
+    this.detailCode = detailCode;
   }
 }
 
@@ -23,7 +25,9 @@ export interface FirebaseAdminConfigStatus {
   initialized: boolean;
   projectIdConsistent: boolean;
   errorCode?: FirebaseAdminErrorCode;
+  detailCode?: string;
   diagnostics?: {
+    nodeVersion: string;
     hasBeginHeader: boolean;
     hasEndHeader: boolean;
     hasProjectId: boolean;
@@ -43,6 +47,17 @@ function cleanEnvValue(value: string | undefined): string {
     cleaned = cleaned.slice(1, -1).trim();
   }
   return cleaned;
+}
+
+function sanitizeNodeErrorCode(err: unknown): string | undefined {
+  const raw =
+    err && typeof err === "object" && "code" in err
+      ? String((err as { code: unknown }).code)
+      : err instanceof Error
+      ? err.name
+      : undefined;
+  if (!raw) return undefined;
+  return /^[A-Za-z0-9_.-]{1,48}$/.test(raw) ? raw : undefined;
 }
 
 export function isFirebaseAdminConfigured(): boolean {
@@ -97,16 +112,20 @@ export function normalizePrivateKey(rawKey: string): string {
   let body = cleaned;
 
   if (cleaned.includes(beginMarker) && cleaned.includes(endMarker)) {
-    body = cleaned
-      .slice(cleaned.indexOf(beginMarker) + beginMarker.length, cleaned.indexOf(endMarker));
+    body = cleaned.slice(
+      cleaned.indexOf(beginMarker) + beginMarker.length,
+      cleaned.indexOf(endMarker)
+    );
   } else if (cleaned.includes(rsaBegin) && cleaned.includes(rsaEnd)) {
     header = rsaBegin;
     footer = rsaEnd;
-    body = cleaned
-      .slice(cleaned.indexOf(rsaBegin) + rsaBegin.length, cleaned.indexOf(rsaEnd));
+    body = cleaned.slice(
+      cleaned.indexOf(rsaBegin) + rsaBegin.length,
+      cleaned.indexOf(rsaEnd)
+    );
   }
 
-  // Remove any accidental spaces/newlines/backslashes inside the base64 body and re-wrap per RFC 7468.
+  // Remove accidental whitespace/backslashes inside the base64 body and re-wrap per RFC 7468.
   const base64Body = body.replace(/\s+/g, "").replace(/\\+/g, "");
   if (base64Body.length < 100 || !/^[A-Za-z0-9+/=]+$/.test(base64Body)) {
     throw new FirebaseAdminInitError(
@@ -124,42 +143,28 @@ function loadFirebaseAdminModules(): {
   authMod: typeof import("firebase-admin/auth");
 } {
   try {
+    // Lazy CJS subpath loading keeps cold-start errors inside route handlers
+    // (returning structured JSON instead of crashing the function at import time).
+    // Requires Node.js >= 22 because firebase-admin@14 -> jwks-rsa -> jose@6 (ESM).
     const appMod = nodeRequire("firebase-admin/app") as typeof import("firebase-admin/app");
     const authMod = nodeRequire("firebase-admin/auth") as typeof import("firebase-admin/auth");
     return { appMod, authMod };
-  } catch (subpathErr) {
-    // Fallback to root firebase-admin entry if subpath exports fail in serverless packaging.
-    try {
-      const rootMod = nodeRequire("firebase-admin") as {
-        apps: App[];
-        initializeApp: typeof import("firebase-admin/app").initializeApp;
-        credential: { cert: typeof import("firebase-admin/app").cert };
-        auth: (app?: App) => Auth;
-      };
-      return {
-        appMod: {
-          getApps: () => rootMod.apps,
-          initializeApp: rootMod.initializeApp,
-          cert: rootMod.credential.cert,
-        } as unknown as typeof import("firebase-admin/app"),
-        authMod: {
-          getAuth: (app?: App) => rootMod.auth(app),
-        } as unknown as typeof import("firebase-admin/auth"),
-      };
-    } catch {
-      console.error(
-        "[FirebaseAdmin] Module load failed:",
-        subpathErr instanceof Error ? subpathErr.message : "Unknown module error"
-      );
-      throw new FirebaseAdminInitError(
-        "FIREBASE_ADMIN_MODULE_LOAD_FAILED",
-        "Firebase Admin SDK modules could not be loaded."
-      );
-    }
+  } catch (err) {
+    const detailCode = sanitizeNodeErrorCode(err);
+    console.error(
+      "[FirebaseAdmin] Module load failed:",
+      detailCode || "UNKNOWN",
+      process.version
+    );
+    throw new FirebaseAdminInitError(
+      "FIREBASE_ADMIN_MODULE_LOAD_FAILED",
+      "Firebase Admin SDK modules could not be loaded.",
+      detailCode
+    );
   }
 }
 
-export function getFirebaseAdminAuth(): Auth {
+export function getFirebaseAdminApp(): App {
   if (!isFirebaseAdminConfigured()) {
     throw new FirebaseAdminInitError(
       "FIREBASE_ADMIN_UNCONFIGURED",
@@ -167,41 +172,52 @@ export function getFirebaseAdminAuth(): Auth {
     );
   }
 
-  const { appMod, authMod } = loadFirebaseAdminModules();
+  const { appMod } = loadFirebaseAdminModules();
 
-  if (!adminApp) {
-    if (appMod.getApps().length > 0) {
-      adminApp = appMod.getApps()[0];
-    } else {
-      const projectId = cleanEnvValue(process.env.FIREBASE_ADMIN_PROJECT_ID);
-      const clientEmail = cleanEnvValue(process.env.FIREBASE_ADMIN_CLIENT_EMAIL);
-      const privateKey = normalizePrivateKey(process.env.FIREBASE_ADMIN_PRIVATE_KEY!);
-
-      try {
-        adminApp = appMod.initializeApp({
-          credential: appMod.cert({
-            projectId,
-            clientEmail,
-            privateKey,
-          }),
-        });
-      } catch (certErr) {
-        const msg = certErr instanceof Error ? certErr.message : "Cert init failed";
-        console.error("[FirebaseAdmin] Cert initialization error:", msg);
-        const isKeyErr = /private key|pem|asn\.1|decoder|unsupported/i.test(msg);
-        throw new FirebaseAdminInitError(
-          isKeyErr
-            ? "FIREBASE_ADMIN_PRIVATE_KEY_INVALID"
-            : "FIREBASE_ADMIN_CERT_INIT_FAILED",
-          isKeyErr
-            ? "Firebase Admin private key could not be parsed."
-            : "Firebase Admin certificate initialization failed."
-        );
-      }
-    }
+  if (adminApp) {
+    return adminApp;
   }
 
-  return authMod.getAuth(adminApp);
+  if (appMod.getApps().length > 0) {
+    adminApp = appMod.getApp();
+    return adminApp;
+  }
+
+  const projectId = cleanEnvValue(process.env.FIREBASE_ADMIN_PROJECT_ID);
+  const clientEmail = cleanEnvValue(process.env.FIREBASE_ADMIN_CLIENT_EMAIL);
+  const privateKey = normalizePrivateKey(process.env.FIREBASE_ADMIN_PRIVATE_KEY!);
+
+  try {
+    adminApp = appMod.initializeApp({
+      credential: appMod.cert({
+        projectId,
+        clientEmail,
+        privateKey,
+      }),
+      projectId,
+    });
+    return adminApp;
+  } catch (certErr) {
+    const msg = certErr instanceof Error ? certErr.message : "Cert init failed";
+    const detailCode = sanitizeNodeErrorCode(certErr);
+    console.error("[FirebaseAdmin] Cert initialization error:", detailCode || "UNKNOWN");
+    const isKeyErr = /private key|pem|asn\.1|decoder|unsupported/i.test(msg);
+    throw new FirebaseAdminInitError(
+      isKeyErr
+        ? "FIREBASE_ADMIN_PRIVATE_KEY_INVALID"
+        : "FIREBASE_ADMIN_CERT_INIT_FAILED",
+      isKeyErr
+        ? "Firebase Admin private key could not be parsed."
+        : "Firebase Admin certificate initialization failed.",
+      detailCode
+    );
+  }
+}
+
+export function getFirebaseAdminAuth(): Auth {
+  const app = getFirebaseAdminApp();
+  const { authMod } = loadFirebaseAdminModules();
+  return authMod.getAuth(app);
 }
 
 export function checkFirebaseAdminHealth(): FirebaseAdminConfigStatus {
@@ -213,8 +229,11 @@ export function checkFirebaseAdminHealth(): FirebaseAdminConfigStatus {
   const projectIdConsistent = Boolean(clientPid && projectId && clientPid === projectId);
 
   const diagnostics = {
-    hasBeginHeader: rawKey.includes("BEGIN PRIVATE KEY") || rawKey.includes("BEGIN RSA PRIVATE KEY"),
-    hasEndHeader: rawKey.includes("END PRIVATE KEY") || rawKey.includes("END RSA PRIVATE KEY"),
+    nodeVersion: process.version,
+    hasBeginHeader:
+      rawKey.includes("BEGIN PRIVATE KEY") || rawKey.includes("BEGIN RSA PRIVATE KEY"),
+    hasEndHeader:
+      rawKey.includes("END PRIVATE KEY") || rawKey.includes("END RSA PRIVATE KEY"),
     hasProjectId: Boolean(projectId),
     hasClientEmail: Boolean(clientEmail),
     hasPrivateKey: Boolean(rawKey.trim()),
@@ -232,19 +251,26 @@ export function checkFirebaseAdminHealth(): FirebaseAdminConfigStatus {
 
   try {
     getFirebaseAdminAuth();
-    return { configured: true, initialized: true, projectIdConsistent };
+    return {
+      configured: true,
+      initialized: true,
+      projectIdConsistent,
+      diagnostics: { ...diagnostics },
+    };
   } catch (err) {
     const code: FirebaseAdminErrorCode =
       err instanceof FirebaseAdminInitError
         ? err.code
         : "FIREBASE_ADMIN_CERT_INIT_FAILED";
-    const msg = err instanceof Error ? err.message : "Initialization failed";
-    console.error("[FirebaseAdmin] Health initialization error:", code, msg);
+    const detailCode =
+      err instanceof FirebaseAdminInitError ? err.detailCode : sanitizeNodeErrorCode(err);
+    console.error("[FirebaseAdmin] Health initialization error:", code, detailCode || "");
     return {
       configured: true,
       initialized: false,
       projectIdConsistent,
       errorCode: code,
+      ...(detailCode ? { detailCode } : {}),
       diagnostics,
     };
   }

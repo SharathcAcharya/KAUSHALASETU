@@ -6,6 +6,9 @@ const SAMPLE_B64 = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC".repeat(
 describe("Firebase Admin key normalization & 503 vs 401 separation", () => {
   beforeEach(() => {
     vi.resetModules();
+    vi.doUnmock("@/lib/auth/firebase-admin");
+    vi.doUnmock("@/lib/db/mongodb");
+    vi.doUnmock("@/lib/rate-limit");
   });
 
   it("normalizes single-escaped, double-escaped, quoted, trailing-comma, space-collapsed, and JSON-wrapped private keys", async () => {
@@ -136,5 +139,30 @@ describe("Firebase Admin key normalization & 503 vs 401 separation", () => {
         err.code === "FIREBASE_ADMIN_MODULE_LOAD_FAILED"
       );
     });
+  });
+
+  it("reports FIREBASE_ADMIN_UNCONFIGURED and safe diagnostics without leaking secrets when env vars are missing", async () => {
+    const prev = {
+      pid: process.env.FIREBASE_ADMIN_PROJECT_ID,
+      email: process.env.FIREBASE_ADMIN_CLIENT_EMAIL,
+      key: process.env.FIREBASE_ADMIN_PRIVATE_KEY,
+    };
+    delete process.env.FIREBASE_ADMIN_PROJECT_ID;
+    delete process.env.FIREBASE_ADMIN_CLIENT_EMAIL;
+    delete process.env.FIREBASE_ADMIN_PRIVATE_KEY;
+
+    try {
+      const { checkFirebaseAdminHealth } = await import("@/lib/auth/firebase-admin");
+      const status = checkFirebaseAdminHealth();
+      expect(status.configured).toBe(false);
+      expect(status.initialized).toBe(false);
+      expect(status.errorCode).toBe("FIREBASE_ADMIN_UNCONFIGURED");
+      expect(status.diagnostics?.nodeVersion).toBe(process.version);
+      expect(status.diagnostics?.hasPrivateKey).toBe(false);
+    } finally {
+      process.env.FIREBASE_ADMIN_PROJECT_ID = prev.pid;
+      process.env.FIREBASE_ADMIN_CLIENT_EMAIL = prev.email;
+      process.env.FIREBASE_ADMIN_PRIVATE_KEY = prev.key;
+    }
   });
 });
