@@ -812,6 +812,37 @@ export default function ArtisanRegisterPage() {
                   </div>
                 </div>
 
+                {/* Profile Preview & Public Consent before Submission */}
+                <div className="rounded-xl border border-[#a98445]/40 bg-[#f2ead8]/45 p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm font-semibold text-[#1f211f]">
+                      {t.artisans.profilePreviewTitle}
+                    </p>
+                    <span className="text-xs font-medium text-[#7a5d27]">
+                      {yearsExperience} {t.artisans.yearsShort} · {portfolioPhotos.length} {t.artisans.photosShort}
+                    </span>
+                  </div>
+                  <div className="text-xs sm:text-sm text-[#1f211f] space-y-1">
+                    <p className="font-semibold">
+                      {name || t.artisans.nameLabel}
+                      {nameKn ? ` (${nameKn})` : ""}
+                    </p>
+                    <p className="text-[#77746d]">
+                      {location || t.artisans.locationLabel}, {district} · {t.artisans.contactPref}:{" "}
+                      {preferredMethod}
+                    </p>
+                  </div>
+                  <label className="flex items-start gap-2.5 text-xs sm:text-sm text-[#1f211f] cursor-pointer pt-1 border-t border-[#dcd4c4]">
+                    <input
+                      type="checkbox"
+                      required
+                      defaultChecked
+                      className="mt-0.5 h-4 w-4 accent-[#a65e45]"
+                    />
+                    <span>{t.artisans.contactConsentLabel}</span>
+                  </label>
+                </div>
+
                 {error && (
                   <p className="rounded-md bg-[#fbeae9] p-3 text-sm text-[#8a231c]">
                     {error}

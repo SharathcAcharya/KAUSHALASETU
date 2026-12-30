@@ -165,4 +165,75 @@ describe("Firebase Admin key normalization & 503 vs 401 separation", () => {
       process.env.FIREBASE_ADMIN_PRIVATE_KEY = prev.key;
     }
   });
+
+  it("enforces artisan ownership in requireArtisanOwnership (owner/admin allowed, non-owner 403)", async () => {
+    const { ObjectId } = await import("mongodb");
+    const ownerId = new ObjectId();
+    const otherId = new ObjectId();
+    const adminId = new ObjectId();
+    const artisanId = new ObjectId();
+    let currentUid = "uid-other";
+
+    vi.doMock("@/lib/auth/firebase-admin", () => ({
+      FirebaseAdminInitError: class extends Error {},
+      isFirebaseAdminConfigured: () => true,
+      getFirebaseAdminAuth: () => ({
+        verifyIdToken: async () => ({
+          uid: currentUid,
+          email: `${currentUid}@test.local`,
+        }),
+      }),
+    }));
+    vi.doMock("@/lib/db/mongodb", () => ({
+      isDatabaseConfigured: () => true,
+    }));
+    vi.doMock("@/lib/db/collections", () => ({
+      getCollections: async () => ({
+        users: {
+          findOne: async ({ firebaseUid }: { firebaseUid: string }) => {
+            if (firebaseUid === "uid-owner") return { _id: ownerId, firebaseUid, role: "artisan", isActive: true, email: "o@test.local" };
+            if (firebaseUid === "uid-other") return { _id: otherId, firebaseUid, role: "artisan", isActive: true, email: "x@test.local" };
+            if (firebaseUid === "uid-admin") return { _id: adminId, firebaseUid, role: "admin", isActive: true, email: "a@test.local" };
+            return null;
+          },
+        },
+        artisans: {
+          findOne: async () => ({ _id: artisanId, userId: ownerId, name: "Owner Artisan" }),
+        },
+      }),
+    }));
+
+    const { requireArtisanOwnership, AuthError } = await import("@/lib/auth/server");
+
+    // Non-owner artisan -> 403
+    currentUid = "uid-other";
+    await expect(
+      requireArtisanOwnership(
+        new NextRequest("http://localhost/api/artisans/x", {
+          headers: { Authorization: "Bearer tok" },
+        }),
+        artisanId.toString()
+      )
+    ).rejects.toSatisfy((err: unknown) => err instanceof AuthError && err.status === 403);
+
+    // Owner artisan -> resolves with auth & artisan
+    currentUid = "uid-owner";
+    const owned = await requireArtisanOwnership(
+      new NextRequest("http://localhost/api/artisans/x", {
+        headers: { Authorization: "Bearer tok" },
+      }),
+      artisanId.toString()
+    );
+    expect(owned.artisan._id.equals(artisanId)).toBe(true);
+
+    // Admin -> resolves
+    currentUid = "uid-admin";
+    const asAdmin = await requireArtisanOwnership(
+      new NextRequest("http://localhost/api/artisans/x", {
+        headers: { Authorization: "Bearer tok" },
+      }),
+      artisanId.toString()
+    );
+    expect(asAdmin.auth.user.role).toBe("admin");
+  });
 });

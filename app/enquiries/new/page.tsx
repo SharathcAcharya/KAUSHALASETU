@@ -25,8 +25,9 @@ function NewEnquiryContent() {
   const searchParams = useSearchParams();
 
   const [artisans, setArtisans] = useState<ArtisanOption[]>([]);
-  const [artisanId, setArtisanId] = useState(searchParams.get("artisanId") || "");
-  const [customerName, setCustomerName] = useState(appUser?.displayName || "");
+  const requestedArtisanId = searchParams.get("artisanId") || "";
+  const [artisanId, setArtisanId] = useState(requestedArtisanId);
+  const [customerName, setCustomerName] = useState("");
   const [contactDetails, setContactDetails] = useState("");
   const [requiredService, setRequiredService] = useState(
     searchParams.get("service") || ""
@@ -37,24 +38,63 @@ function NewEnquiryContent() {
   const [location, setLocation] = useState("");
   const [expectedTimeline, setExpectedTimeline] = useState("");
   const [voiceTranscriptUsed, setVoiceTranscriptUsed] = useState(false);
+  const [consentAccepted, setConsentAccepted] = useState(true);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [submittedRef, setSubmittedRef] = useState("");
 
+  // Sync signed-in customer info into blank fields once AuthProvider resolves
   useEffect(() => {
+    if (!appUser) return;
+    queueMicrotask(() => {
+      if (appUser.displayName && appUser.displayName !== "KaushalaSetu User") {
+        setCustomerName((prev) => prev || appUser.displayName);
+      }
+      if (appUser.phone) {
+        setContactDetails((prev) => prev || appUser.phone || "");
+      }
+      if (appUser.location) {
+        setLocation((prev) => prev || appUser.location || "");
+      }
+    });
+  }, [appUser]);
+
+  useEffect(() => {
+    let active = true;
     fetch("/api/artisans?limit=24")
       .then((r) => r.json())
-      .then((json) => {
-        if (json.ok && Array.isArray(json.data?.artisans)) {
-          setArtisans(json.data.artisans);
-          if (!artisanId && json.data.artisans[0]?._id) {
-            setArtisanId(json.data.artisans[0]._id);
+      .then(async (json) => {
+        if (!active) return;
+        const list: ArtisanOption[] =
+          json.ok && Array.isArray(json.data?.artisans) ? json.data.artisans : [];
+
+        if (
+          requestedArtisanId &&
+          !list.some((a) => a._id === requestedArtisanId)
+        ) {
+          const singleRes = await fetch(`/api/artisans/${requestedArtisanId}`)
+            .then((r) => r.json())
+            .catch(() => null);
+          if (active && singleRes?.ok && singleRes.data?.artisan) {
+            list.unshift(singleRes.data.artisan);
           }
         }
+
+        if (active) {
+          setArtisans(list);
+          if (!requestedArtisanId && list[0]?._id) {
+            setArtisanId((prev) => prev || list[0]._id);
+          }
+        }
+      })
+      .catch(() => {
+        // Non-blocking fallback
       });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [requestedArtisanId]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -82,8 +122,10 @@ function NewEnquiryContent() {
           voiceTranscriptUsed,
         }),
       });
-      const json = await res.json();
-      if (!res.ok || !json.ok) {
+      const json = await res.json().catch(() => null);
+      if (res.status === 409 || json?.error?.code === "DUPLICATE_ENQUIRY") {
+        setError(t.enquiries.duplicateError);
+      } else if (!res.ok || !json?.ok) {
         setError(json?.error?.message || t.common.errorGeneric);
       } else {
         setSubmittedRef(json.data.enquiry.referenceCode);
@@ -239,13 +281,29 @@ function NewEnquiryContent() {
               <span>{t.enquiries.disclaimer}</span>
             </div>
 
+            <label className="flex items-start gap-2.5 rounded-lg border border-[#dcd4c4] bg-[#fcfaf5] p-3 text-xs sm:text-sm text-[#1f211f] cursor-pointer">
+              <input
+                type="checkbox"
+                required
+                checked={consentAccepted}
+                onChange={(e) => setConsentAccepted(e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-[#a65e45]"
+              />
+              <span>{t.enquiries.consentLabel}</span>
+            </label>
+
             {error && (
-              <p className="rounded-lg bg-[#fee4e2] p-3 text-sm font-medium text-[#911c13]">
+              <p role="alert" className="rounded-lg bg-[#fee4e2] p-3 text-sm font-medium text-[#911c13]">
                 {error}
               </p>
             )}
 
-            <Button type="submit" size="lg" disabled={submitting} className="w-full sm:w-auto">
+            <Button
+              type="submit"
+              size="lg"
+              disabled={submitting || !consentAccepted}
+              className="w-full sm:w-auto"
+            >
               {submitting ? t.common.submitting : t.enquiries.submitEnquiry}
             </Button>
           </form>

@@ -374,6 +374,9 @@ export const en: TranslationDictionary = {
     retailerBadge: "Retailer",
     onboardedBadge: "Onboarded",
     uploadedPreviewAlt: "Uploaded preview",
+    profilePreviewTitle: "Profile Preview",
+    contactConsentLabel:
+      "I consent to display my selected contact method and craft photographs on my public KaushalaSetu profile.",
   },
   heritage: {
     title: "Digital Heritage Vault",
@@ -409,6 +412,8 @@ export const en: TranslationDictionary = {
     photosLimitHelp: "Attach up to 12 photographs or scanned notebook pages.",
     noDesigns: "No heritage records found.",
     privateNotice: "Private heritage record — visible only to owner, assigned coordinator, and admin.",
+    consentGuide:
+      "Cultural Consent Guide: Upload archival sketches or historical photographs only with the creator or family's permission, and redact customer personal/pricing details.",
   },
   enquiries: {
     title: "Customer Enquiry",
@@ -427,6 +432,10 @@ export const en: TranslationDictionary = {
     referenceNumber: "Reference Number",
     disclaimer:
       "Note: Submitting an enquiry does not automatically confirm price, delivery date, or availability. Details are finalised after direct discussion.",
+    duplicateError:
+      "A matching enquiry was already submitted recently. Please wait a few minutes before submitting again.",
+    consentLabel:
+      "I consent to share my name and contact details directly with the selected artisan for this enquiry.",
     internalNotes: "Internal Notes",
     addNote: "Add Note",
     updateStatus: "Update Status",

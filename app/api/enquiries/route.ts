@@ -108,6 +108,24 @@ export async function POST(req: NextRequest) {
 
     const optionalAuth = await getOptionalAuth(req);
     const now = new Date();
+    const tenMinutesAgo = new Date(now.getTime() - 10 * 60_000);
+
+    const recentDuplicate = await cols.enquiries.findOne({
+      artisanId: artisan._id!,
+      contactDetails: data.contactDetails.trim(),
+      requiredService: data.requiredService.trim(),
+      description: data.description.trim(),
+      createdAt: { $gte: tenMinutesAgo },
+    });
+
+    if (recentDuplicate) {
+      return apiError(
+        "DUPLICATE_ENQUIRY",
+        "A matching enquiry was already submitted recently. Please wait a few minutes before submitting again.",
+        409
+      );
+    }
+
     const referenceCode = `KS-ENQ-${Math.floor(10000 + Math.random() * 90000)}`;
 
     const doc: EnquiryDoc = {

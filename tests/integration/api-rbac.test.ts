@@ -54,6 +54,11 @@ function matchesFilter(doc: Record<string, unknown>, filter: Record<string, unkn
       if (!arr.includes(String(dv))) return false;
     } else if (v && typeof v === "object" && "$ne" in (v as Record<string, unknown>)) {
       if (String(dv) === String((v as { $ne: unknown }).$ne)) return false;
+    } else if (v && typeof v === "object" && "$gte" in (v as Record<string, unknown>)) {
+      const bound = (v as { $gte: Date | number | string }).$gte;
+      const lhs = dv instanceof Date ? dv.getTime() : Number(dv);
+      const rhs = bound instanceof Date ? bound.getTime() : Number(bound);
+      if (!(lhs >= rhs)) return false;
     } else if (Array.isArray(dv)) {
       if (!dv.map(String).includes(String(v))) return false;
     } else if (String(dv) !== String(v)) {
@@ -163,6 +168,8 @@ import { GET as getOrders, POST as postOrder } from "@/app/api/orders/route";
 import { PATCH as patchHeritage } from "@/app/api/heritage/[id]/route";
 import { GET as getNotifications } from "@/app/api/notifications/route";
 import { POST as postUpload } from "@/app/api/upload/route";
+import { POST as postEnquiry } from "@/app/api/enquiries/route";
+import { sanitizeArtisanForViewer } from "@/lib/auth/privacy";
 
 function setActor(id: ObjectId, role: "customer" | "artisan" | "coordinator" | "admin") {
   state.authUser = {
@@ -452,5 +459,82 @@ describe("API Route Integration & RBAC", () => {
     expect(json.data.product.images).toEqual([
       "https://res.cloudinary.com/demo/image/upload/v1/new.jpg",
     ]);
+  });
+
+  it("rejects duplicate enquiry within 10 minutes with 409 DUPLICATE_ENQUIRY", async () => {
+    const artisanUserId = new ObjectId();
+    const artisanId = new ObjectId();
+    state.artisans.push({
+      _id: artisanId,
+      userId: artisanUserId,
+      name: "Devappa Acharya",
+      craftCategory: "goldsmith",
+      location: "Mangaluru",
+      district: "Dakshina Kannada",
+      approvalStatus: "approved",
+      visibility: "public",
+    });
+
+    const payload = {
+      artisanId: artisanId.toString(),
+      customerName: "Ramesh Bhat",
+      contactDetails: "+91 98450 11223",
+      requiredService: "Custom Mallige Sara",
+      description: "Need custom Mallige Sara bridal set quotation.",
+      location: "Mangaluru",
+    };
+
+    const firstRes = await postEnquiry(
+      new NextRequest("http://localhost/api/enquiries", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      })
+    );
+    expect(firstRes.status).toBe(201);
+
+    const dupRes = await postEnquiry(
+      new NextRequest("http://localhost/api/enquiries", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      })
+    );
+    expect(dupRes.status).toBe(409);
+    const dupJson = await dupRes.json();
+    expect(dupJson.ok).toBe(false);
+    expect(dupJson.error.code).toBe("DUPLICATE_ENQUIRY");
+    expect(state.enquiries).toHaveLength(1);
+  });
+
+  it("redacts direct artisan phone and whatsapp when contactPreferences.preferredMethod is platform", () => {
+    const ownerUserId = new ObjectId();
+    const otherUserId = new ObjectId();
+    const artisanDoc = {
+      _id: new ObjectId(),
+      userId: ownerUserId,
+      name: "Raghavendra Acharya",
+      contactPreferences: {
+        preferredMethod: "platform" as const,
+        phone: "+91 98450 99999",
+        whatsapp: "+91 98450 99999",
+      },
+    };
+
+    const publicView = sanitizeArtisanForViewer(artisanDoc, null);
+    expect(publicView.contactPreferences?.phone).toBeUndefined();
+    expect(publicView.contactPreferences?.whatsapp).toBeUndefined();
+
+    const otherCustomerView = sanitizeArtisanForViewer(artisanDoc, {
+      user: { _id: otherUserId, role: "customer" },
+      firebaseUid: "fb-other",
+      email: "c@test.local",
+    } as Parameters<typeof sanitizeArtisanForViewer>[1]);
+    expect(otherCustomerView.contactPreferences?.phone).toBeUndefined();
+
+    const ownerView = sanitizeArtisanForViewer(artisanDoc, {
+      user: { _id: ownerUserId, role: "artisan" },
+      firebaseUid: "fb-owner",
+      email: "o@test.local",
+    } as Parameters<typeof sanitizeArtisanForViewer>[1]);
+    expect(ownerView.contactPreferences?.phone).toBe("+91 98450 99999");
   });
 });

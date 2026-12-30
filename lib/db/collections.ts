@@ -274,6 +274,7 @@ export async function ensureIndexes(): Promise<void> {
     cols.heritageDesigns.createIndex({ createdBy: 1, isArchived: 1 }),
     cols.heritageDesigns.createIndex({ tags: 1 }),
     cols.enquiries.createIndex({ artisanId: 1, status: 1, createdAt: -1 }),
+    cols.enquiries.createIndex({ artisanId: 1, contactDetails: 1, createdAt: -1 }),
     cols.enquiries.createIndex({ customerId: 1, createdAt: -1 }),
     cols.orders.createIndex({ orderNumber: 1 }, { unique: true }),
     cols.orders.createIndex({ artisanId: 1, status: 1 }),

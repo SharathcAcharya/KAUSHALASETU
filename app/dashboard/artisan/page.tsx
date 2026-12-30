@@ -128,6 +128,7 @@ export default function ArtisanDashboardPage() {
       createdAt: string;
     }[]
   >([]);
+  const [dashError, setDashError] = useState("");
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
   const [voiceNote, setVoiceNote] = useState("");
   const [saveMsg, setSaveMsg] = useState("");
@@ -159,58 +160,70 @@ export default function ArtisanDashboardPage() {
   const loadData = useCallback(async () => {
     const token = await getIdToken();
     if (!token) return;
+    setDashError("");
 
-    const [aRes, eRes, oRes, pRes, hRes, nRes] = await Promise.all([
-      fetch("/api/artisans?mine=true", {
-        headers: { Authorization: `Bearer ${token}` },
-      }).then((r) => r.json()),
-      fetch("/api/enquiries", {
-        headers: { Authorization: `Bearer ${token}` },
-      }).then((r) => r.json()),
-      fetch("/api/orders", {
-        headers: { Authorization: `Bearer ${token}` },
-      }).then((r) => r.json()),
-      fetch("/api/products?mine=true", {
-        headers: { Authorization: `Bearer ${token}` },
-      }).then((r) => r.json()),
-      fetch("/api/heritage?scope=manage", {
-        headers: { Authorization: `Bearer ${token}` },
-      }).then((r) => r.json()),
-      fetch("/api/notifications", {
-        headers: { Authorization: `Bearer ${token}` },
-      }).then((r) => r.json()),
-    ]);
+    try {
+      const [aRes, eRes, oRes, pRes, hRes, nRes] = await Promise.all([
+        fetch("/api/artisans?mine=true", {
+          headers: { Authorization: `Bearer ${token}` },
+        }).then((r) => r.json().catch(() => null)),
+        fetch("/api/enquiries", {
+          headers: { Authorization: `Bearer ${token}` },
+        }).then((r) => r.json().catch(() => null)),
+        fetch("/api/orders", {
+          headers: { Authorization: `Bearer ${token}` },
+        }).then((r) => r.json().catch(() => null)),
+        fetch("/api/products?mine=true", {
+          headers: { Authorization: `Bearer ${token}` },
+        }).then((r) => r.json().catch(() => null)),
+        fetch("/api/heritage?scope=manage", {
+          headers: { Authorization: `Bearer ${token}` },
+        }).then((r) => r.json().catch(() => null)),
+        fetch("/api/notifications", {
+          headers: { Authorization: `Bearer ${token}` },
+        }).then((r) => r.json().catch(() => null)),
+      ]);
 
-    if (aRes?.ok && aRes.data?.artisans?.[0]) {
-      const a = aRes.data.artisans[0];
-      setArtisanId(a._id);
-      setApprovalStatus(a.approvalStatus || "pending");
-      setName(a.name || "");
-      setNameKn(a.nameKn || "");
-      setProfilePhoto(a.profilePhoto || "");
-      setLocation(a.location || "");
-      setDistrict(a.district || "Udupi");
-      setStateName(a.state || "Karnataka");
-      setYearsExperience(a.yearsExperience ?? 0);
-      setCraftCategories(a.craftCategories || ["goldsmith"]);
-      setServicesOffered(a.servicesOffered || ["new_creation"]);
-      setSkillsText((a.skills || []).join(", "));
-      setBio(a.bio || "");
-      setAvailability(a.availability || "available");
-      setVisibility(a.visibility || "public");
-      setPortfolioPhotos(a.portfolioPhotos || []);
-    } else if (appUser?.role === "artisan") {
-      // Incomplete artisan onboarding -> redirect to continue registration
-      router.replace("/register/artisan");
-      return;
+      if (!aRes) {
+        setDashError(t.common.errorGeneric);
+        return;
+      }
+
+      if (aRes?.ok && aRes.data?.artisans?.[0]) {
+        const a = aRes.data.artisans[0];
+        setArtisanId(a._id);
+        setApprovalStatus(a.approvalStatus || "pending");
+        setName(a.name || "");
+        setNameKn(a.nameKn || "");
+        setProfilePhoto(a.profilePhoto || "");
+        setLocation(a.location || "");
+        setDistrict(a.district || "Udupi");
+        setStateName(a.state || "Karnataka");
+        setYearsExperience(a.yearsExperience ?? 0);
+        setCraftCategories(a.craftCategories || ["goldsmith"]);
+        setServicesOffered(a.servicesOffered || ["new_creation"]);
+        setSkillsText((a.skills || []).join(", "));
+        setBio(a.bio || "");
+        setAvailability(a.availability || "available");
+        setVisibility(a.visibility || "public");
+        setPortfolioPhotos(a.portfolioPhotos || []);
+      } else if (aRes?.ok && appUser?.role === "artisan") {
+        // Incomplete artisan onboarding -> redirect to continue registration
+        router.replace("/register/artisan");
+        return;
+      } else if (!aRes?.ok) {
+        setDashError(aRes?.error?.message || t.common.errorGeneric);
+      }
+
+      if (eRes?.ok) setEnquiries(eRes.data.enquiries || []);
+      if (oRes?.ok) setOrders(oRes.data.orders || []);
+      if (pRes?.ok) setProducts(pRes.data.products || []);
+      if (hRes?.ok) setHeritageRecords(hRes.data.designs || []);
+      if (nRes?.ok) setNotifications(nRes.data.notifications || []);
+    } catch {
+      setDashError(t.common.errorGeneric);
     }
-
-    if (eRes?.ok) setEnquiries(eRes.data.enquiries || []);
-    if (oRes?.ok) setOrders(oRes.data.orders || []);
-    if (pRes?.ok) setProducts(pRes.data.products || []);
-    if (hRes?.ok) setHeritageRecords(hRes.data.designs || []);
-    if (nRes?.ok) setNotifications(nRes.data.notifications || []);
-  }, [getIdToken, appUser?.role, router]);
+  }, [getIdToken, appUser, router, t.common.errorGeneric]);
 
   useEffect(() => {
     if (!appUser || !["artisan", "coordinator", "admin"].includes(appUser.role)) return;
@@ -279,9 +292,13 @@ export default function ArtisanDashboardPage() {
   };
 
   const handleUpdateEnquiryStatus = async (id: string, status: string) => {
+    setDashError("");
     const token = await getIdToken();
-    if (!token) return;
-    await fetch(`/api/enquiries/${id}`, {
+    if (!token) {
+      setDashError(t.common.authRequired);
+      return;
+    }
+    const res = await fetch(`/api/enquiries/${id}`, {
       method: "PATCH",
       headers: {
         "Content-Type": "application/json",
@@ -289,15 +306,24 @@ export default function ArtisanDashboardPage() {
       },
       body: JSON.stringify({ status }),
     });
+    if (!res.ok) {
+      const json = await res.json().catch(() => null);
+      setDashError(json?.error?.message || t.common.errorGeneric);
+      return;
+    }
     loadData();
   };
 
   const handleAddEnquiryNote = async (id: string) => {
     const note = (noteDrafts[id] || "").trim();
     if (!note) return;
+    setDashError("");
     const token = await getIdToken();
-    if (!token) return;
-    await fetch(`/api/enquiries/${id}`, {
+    if (!token) {
+      setDashError(t.common.authRequired);
+      return;
+    }
+    const res = await fetch(`/api/enquiries/${id}`, {
       method: "PATCH",
       headers: {
         "Content-Type": "application/json",
@@ -305,6 +331,11 @@ export default function ArtisanDashboardPage() {
       },
       body: JSON.stringify({ internalNote: note }),
     });
+    if (!res.ok) {
+      const json = await res.json().catch(() => null);
+      setDashError(json?.error?.message || t.common.errorGeneric);
+      return;
+    }
     setNoteDrafts((prev) => ({ ...prev, [id]: "" }));
     loadData();
   };
@@ -433,12 +464,21 @@ export default function ArtisanDashboardPage() {
   };
 
   const handleDeleteProduct = async (id: string) => {
+    setProdMsg("");
     const token = await getIdToken();
-    if (!token) return;
-    await fetch(`/api/products/${id}`, {
+    if (!token) {
+      setProdMsg(t.common.authRequired);
+      return;
+    }
+    const res = await fetch(`/api/products/${id}`, {
       method: "DELETE",
       headers: { Authorization: `Bearer ${token}` },
     });
+    if (!res.ok) {
+      const json = await res.json().catch(() => null);
+      setProdMsg(json?.error?.message || t.common.errorGeneric);
+      return;
+    }
     loadData();
   };
 
@@ -492,6 +532,15 @@ export default function ArtisanDashboardPage() {
           </Link>
         </div>
       </div>
+
+      {dashError && (
+        <div
+          role="alert"
+          className="rounded-lg border border-[#b42318]/30 bg-[#fee4e2] p-3 text-sm font-medium text-[#911c13]"
+        >
+          {dashError}
+        </div>
+      )}
 
       {/* Application Approval Status Banner */}
       {artisanId && approvalStatus === "pending" && (

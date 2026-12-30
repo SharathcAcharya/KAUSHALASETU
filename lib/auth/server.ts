@@ -1,10 +1,16 @@
 import { NextRequest } from "next/server";
+import { ObjectId } from "mongodb";
 import {
   FirebaseAdminInitError,
   getFirebaseAdminAuth,
   isFirebaseAdminConfigured,
 } from "./firebase-admin";
-import { getCollections, type UserDoc, type UserRole } from "@/lib/db/collections";
+import {
+  getCollections,
+  type ArtisanDoc,
+  type UserDoc,
+  type UserRole,
+} from "@/lib/db/collections";
 import { isDatabaseConfigured } from "@/lib/db/mongodb";
 
 export interface AuthenticatedUser {
@@ -117,4 +123,57 @@ export async function getOptionalAuth(
   } catch {
     return null;
   }
+}
+
+export const getAuthenticatedUser = getOptionalAuth;
+
+export async function requireAuthentication(
+  req: NextRequest
+): Promise<AuthenticatedUser> {
+  return verifyRequestAuth(req);
+}
+
+export async function requireRole(
+  req: NextRequest,
+  allowedRoles: UserRole[]
+): Promise<AuthenticatedUser> {
+  return verifyRequestAuth(req, allowedRoles);
+}
+
+export async function requireArtisanOwnership(
+  req: NextRequest,
+  artisanId: string
+): Promise<{
+  auth: AuthenticatedUser;
+  artisan: ArtisanDoc & { _id: NonNullable<ArtisanDoc["_id"]> };
+}> {
+  const auth = await requireRole(req, ["artisan", "coordinator", "admin"]);
+  if (!ObjectId.isValid(artisanId)) {
+    throw new AuthError("INVALID_ID", "Invalid artisan ID.", 400);
+  }
+
+  const cols = await getCollections();
+  const artisan = await cols.artisans.findOne({ _id: new ObjectId(artisanId) });
+  if (!artisan || !artisan._id) {
+    throw new AuthError("NOT_FOUND", "Artisan profile not found.", 404);
+  }
+
+  const isOwner = artisan.userId.equals(auth.user._id);
+  const isAssignedCoordinator =
+    auth.user.role === "coordinator" &&
+    artisan.managedByCoordinatorId?.equals(auth.user._id);
+  const isAdmin = auth.user.role === "admin";
+
+  if (!isOwner && !isAssignedCoordinator && !isAdmin) {
+    throw new AuthError(
+      "FORBIDDEN",
+      "You are not authorised to modify this artisan record.",
+      403
+    );
+  }
+
+  return {
+    auth,
+    artisan: artisan as ArtisanDoc & { _id: NonNullable<ArtisanDoc["_id"]> },
+  };
 }

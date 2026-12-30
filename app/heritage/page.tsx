@@ -438,6 +438,10 @@ function HeritageVaultContent() {
                   onChange={(e) => setRedactionNotes(e.target.value)}
                   placeholder={t.heritage.redactionNotesLabel}
                 />
+
+                <p className="text-xs text-[#77746d] leading-relaxed">
+                  {t.heritage.consentGuide}
+                </p>
               </div>
 
               {formMsg && (

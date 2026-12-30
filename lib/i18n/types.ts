@@ -247,6 +247,8 @@ export interface TranslationDictionary {
     retailerBadge: string;
     onboardedBadge: string;
     uploadedPreviewAlt: string;
+    profilePreviewTitle: string;
+    contactConsentLabel: string;
   };
   heritage: {
     title: string;
@@ -281,6 +283,7 @@ export interface TranslationDictionary {
     photosLimitHelp: string;
     noDesigns: string;
     privateNotice: string;
+    consentGuide: string;
   };
   enquiries: {
     title: string;
@@ -298,6 +301,8 @@ export interface TranslationDictionary {
     submittedSuccess: string;
     referenceNumber: string;
     disclaimer: string;
+    duplicateError: string;
+    consentLabel: string;
     internalNotes: string;
     addNote: string;
     updateStatus: string;
